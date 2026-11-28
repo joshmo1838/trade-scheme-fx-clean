@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { STRATEGIES } from '../../lib/quantum/strategy-catalog.mjs';
 import { signals } from '../../lib/quantum/research.ts';
 import { mapQuantumDemoSignal } from '../../lib/quantum/demo-contracts.mjs';
+import { freeBotDigitsSignal, freeBotMartingaleStake } from '../../lib/quantum/free-bot-digits-strategy.mjs';
 import { contractAvailabilityReason } from '../../lib/quantum/contract-availability.mjs';
 import { demoExecutionReadiness, demoQuoteExpectedValue } from '../../lib/quantum/demo-execution-eligibility.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
@@ -43,6 +44,8 @@ let feedConnectedAt = 0;
 let lastNoEntryCode = '';
 let lastNoEntryAt = 0;
 let recovery = newRecoveryState();
+let blocklyRiskVersion = null;
+let blocklyLossStreak = 0;
 
 function log(message, detail = '') { console.log('[quantum-demo] ' + message + (detail ? ' · ' + String(detail).slice(0, 120) : '')); }
 async function rpc(name, args) { const { data, error } = await db.rpc(name, args); if (error) throw Error('Ledger RPC unavailable: ' + name); return data; }
@@ -109,6 +112,29 @@ async function recordNoEntry(code) {
   lastNoEntryCode = code; lastNoEntryAt = now;
   await recordProblem('No entry: ' + code);
   log('No entry', code);
+}
+async function blocklyRiskStake(row) {
+  if (!row.trade_plan || row.trade_plan.contractFamily !== 'OPTIONS') return { allowed: true, stake: Number(row.stake) };
+  const { data, error } = await db.from('quantum_demo_bot_orders').select('status,profit').eq('user_id', USER).eq('control_version', row.control_version).in('status', ['won','lost','sold']).order('created_at', { ascending: false }).limit(1000);
+  if (error || !Array.isArray(data)) throw Error('Blockly session P/L could not be confirmed; run stopped before any new purchase.');
+  const sessionProfit = data.reduce((sum, order) => sum + Number(order.profit || 0), 0);
+  let losses = 0;
+  for (const order of data) {
+    if (Number(order.profit) < 0) losses += 1;
+    else break;
+  }
+  const result = freeBotMartingaleStake({ baseStake: Number(row.stake), multiplier: Number(row.trade_plan.martingaleMultiplier), consecutiveLosses: losses, sessionProfit, sessionStopLoss: Number(row.session_stop_loss) });
+  if (!result.allowed) {
+    if (result.code === 'SESSION_RISK_LIMIT_REACHED' || result.code === 'NEXT_STAKE_EXCEEDS_SESSION_STOP_LOSS') {
+      await stopRun('Blockly session stop loss reached or the next Martingale stake would breach it.');
+    } else await recordProblem('Blockly risk block rejected this stake: ' + result.code);
+    return result;
+  }
+  if (sessionProfit >= Number(row.session_take_profit)) {
+    await stopRun('Blockly session take profit reached.');
+    return { allowed: false, code: 'SESSION_RISK_LIMIT_REACHED' };
+  }
+  return { ...result, consecutiveLosses: losses };
 }
 async function settleContract(session, orderId, purchase, contract, stake) {
   const started = Date.now();
@@ -195,6 +221,9 @@ async function executeCandidate(row, candidate, signal) {
     if (Date.now() - Number(candidate.tickEpoch) * 1000 > 10_000) throw Error('Signal tick became stale before quote.');
     const currency = row.currency || 'USD';
     const market = row.market_symbol || 'R_100';
+    const risk = await blocklyRiskStake(row);
+    if (!risk.allowed) return;
+    const stake = risk.stake;
     const strategy = STRATEGIES.find(item => item.id === candidate.botId);
     const contractFamily = row.contract_family || 'OPTIONS';
     const configuration = {
@@ -207,34 +236,39 @@ async function executeCandidate(row, candidate, signal) {
     };
     const readiness = demoExecutionReadiness(strategy, configuration);
     if (!readiness.allowed) { await recordNoEntry(readiness.code); return; }
-    const { token, account } = await readDemoAccount(Number(row.stake), currency);
+    const { token, account } = await readDemoAccount(stake, currency);
     if (account.account_id !== row.account_id) throw Error('Selected Demo account changed while the run was active.');
     trading = await openDemoSession(token, account.account_id);
     const availability = await trading.request('contracts_for', { contracts_for: market });
     const unsupported = contractAvailabilityReason(availability?.contracts_for?.available, candidate.contract, row.market_category);
     if (unsupported) { await recordProblem(unsupported); log('Skipped unsupported contract', unsupported); return; }
-    const proposalRequest = { proposal: 1, amount: Number(row.stake), basis: 'stake', currency, underlying_symbol: market,
+    const proposalRequest = { proposal: 1, amount: stake, basis: 'stake', currency, underlying_symbol: market,
       ...(row.contract_family === 'MULTIPLIER' ? { contract_type: candidate.contract.contract_type, multiplier: candidate.contract.multiplier,
         limit_order: { stop_loss: Number(row.per_trade_stop_loss), take_profit: Number(row.per_trade_take_profit) } } : candidate.contract) };
     const quoteReply = await trading.request('proposal', proposalRequest);
     const quoteAt = Date.now(); const quote = quoteReply?.proposal;
     const quoteIdentity = { market, currency, contractType: candidate.contract.contract_type,
       ...(candidate.contract.multiplier !== undefined ? { multiplier: candidate.contract.multiplier, stopLoss: Number(row.per_trade_stop_loss), takeProfit: Number(row.per_trade_take_profit) } : {}) };
-    if (!validBrokerProposal(quote, Number(row.stake), quoteIdentity)) { await recordProblem('Deriv quote failed price or selected contract identity checks.'); return; }
+    if (!validBrokerProposal(quote, stake, quoteIdentity)) { await recordProblem('Deriv quote failed price or selected contract identity checks.'); return; }
     const economics = demoQuoteExpectedValue(readiness, quote);
     if (!economics.allowed) { await recordNoEntry(economics.code); return; }
-    const stillCurrent = signals(history)[STRATEGIES.findIndex(x => x.id === row.bot_id)];
+    const recovering = row.trade_plan?.contractFamily === 'OPTIONS'
+      ? Number(risk.consecutiveLosses || 0) > 0
+      : Number(recovery.consecutiveLosses || 0) > 0;
+    const stillCurrent = row.trade_plan?.contractFamily === 'OPTIONS'
+      ? freeBotDigitsSignal(history, row.trade_plan, recovering)
+      : signals(history)[STRATEGIES.findIndex(x => x.id === row.bot_id)];
     if (stillCurrent.kind !== signal.kind || (stillCurrent.barrier ?? null) !== (signal.barrier ?? null)) { await recordProblem('Signal changed while the Demo quote was being prepared.'); return; }
     const currentControl = await readControl();
     if (!currentControl || currentControl.mode !== 'running' || currentControl.control_version !== row.control_version || !await acquireLease(row)) throw Error('Stop or lease change before reservation.');
-    const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake: Number(row.stake), bot: { id: candidate.botId, market, minTicks: HISTORY_SIZE }, signal: { ...signal, prediction: signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, unresolvedCount: await unresolvedCount(), previousBuyAt: lastBuyAt });
+    const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, unresolvedCount: await unresolvedCount(), previousBuyAt: lastBuyAt });
     if (!checks.passed) { await recordProblem('Golden Rule / 10X skipped this signal: ' + checks.failed.join(', ')); return; }
-    const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : 1, duration_unit: row.contract_family === 'MULTIPLIER' ? null : 't', tick_epoch: candidate.tickEpoch, currency, stake: Number(row.stake), ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + 12_000).toISOString(), status: 'quoted' }).select('id').single();
+    const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : 1, duration_unit: row.contract_family === 'MULTIPLIER' ? null : 't', tick_epoch: candidate.tickEpoch, currency, stake, ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + 12_000).toISOString(), status: 'quoted' }).select('id').single();
     if (error || !created?.id) throw Error('Could not persist Demo proposal reservation.'); orderId = created.id;
     const reserve = await rpc('quantum_demo_reserve', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (reserve?.allowed !== true) { orderId = null; await recordProblem('Order reservation refused: ' + String(reserve?.code || 'UNKNOWN')); return; }
     const owned = await acquireLease(row); const unresolved = await unresolvedCount();
-    const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: owned, accountVerified: isVerifiedDemoAccount(account, account.account_id, Number(row.stake), currency), proposalVerified: validBrokerProposal(quote, Number(row.stake), quoteIdentity) && quoteAt + 12_000 > Date.now(), unresolvedOrders: unresolved });
+    const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: owned, accountVerified: isVerifiedDemoAccount(account, account.account_id, stake, currency), proposalVerified: validBrokerProposal(quote, stake, quoteIdentity) && quoteAt + 12_000 > Date.now(), unresolvedOrders: unresolved });
     if (!allowed || Date.now() - quoteAt > 12_000) throw Error('Final Demo purchase gate failed or quote expired.');
     const marker = await rpc('quantum_demo_mark_attempt', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (marker?.allowed !== true) throw Error('Attempt marker refused; no purchase sent.'); marked = true;
@@ -246,7 +280,8 @@ async function executeCandidate(row, candidate, signal) {
     if (!purchase) throw Error('Purchase response uncertain. No retry; reconcile the Demo statement.');
     const { data: opened, error: openError } = await db.from('quantum_demo_bot_orders').update({ status: 'open', contract_id: purchase.contractId, buy_transaction_id: purchase.buyTransactionId, buy_price: purchase.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', orderId).eq('status', 'buy_unknown').select('id').maybeSingle();
     if (openError || !opened) throw Error('Broker purchase confirmed but ledger update failed; no retry.');
-    const settlement = await settleContract(trading, orderId, purchase, candidate.contract, Number(row.stake));
+    const settlement = await settleContract(trading, orderId, purchase, candidate.contract, stake);
+    if (row.trade_plan?.contractFamily === 'OPTIONS') blocklyLossStreak = Number(settlement.profit) < 0 ? blocklyLossStreak + 1 : 0;
     lastBuyAt = Date.now(); lastError = '';
     if (Number(settlement.sessionProfit) >= Number(row.session_take_profit) || Number(settlement.sessionProfit) <= -Number(row.session_stop_loss)) log('Session risk limit reached; run stopped.');
   } catch (error) {
@@ -298,9 +333,13 @@ function startFeed() {
       const row = control;
       if (!row || row.mode !== 'running') return;
       const index = STRATEGIES.findIndex(x => x.id === row.bot_id); if (index < 0) { await stopRun('Current 4.0 bot ID is not in the strategy catalog.'); return; }
-      const signal = signals(history)[index]; if (signal.kind === 'SKIP') return;
+      const signal = row.trade_plan?.contractFamily === 'OPTIONS'
+        ? freeBotDigitsSignal(history, row.trade_plan, blocklyLossStreak > 0)
+        : signals(history)[index]; if (signal.kind === 'SKIP') return;
       if (Date.now() - lastBuyAt < BUY_COOLDOWN_MS) return;
-      const contract = row.contract_family === 'MULTIPLIER'
+      const contract = row.trade_plan?.contractFamily === 'OPTIONS'
+        ? ({ EVEN: { contract_type: 'DIGITEVEN', duration: 1, duration_unit: 't' }, ODD: { contract_type: 'DIGITODD', duration: 1, duration_unit: 't' }, OVER: { contract_type: 'DIGITOVER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' }, UNDER: { contract_type: 'DIGITUNDER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' } }[signal.kind] || null)
+        : row.contract_family === 'MULTIPLIER'
         ? (signal.kind === 'RISE' ? { contract_family: 'MULTIPLIER', contract_type: 'MULTUP', multiplier: Number(row.multiplier) }
           : signal.kind === 'FALL' ? { contract_family: 'MULTIPLIER', contract_type: 'MULTDOWN', multiplier: Number(row.multiplier) } : null)
         : mapQuantumDemoSignal(row.bot_id, signal);
@@ -323,6 +362,13 @@ async function poll() {
     if (row.user_id !== USER || !row.account_id || !['USD','AUD'].includes(row.currency) || !/^[A-Za-z0-9_]{2,30}$/.test(row.market_symbol || '')) throw Error('Run control is not tied to a verified Demo account and selected market/currency.');
     if (!await acquireLease(row)) throw Error('Another worker owns the current run lease.');
     if (control && control.control_version !== row.control_version) closeFeed();
+    if (row.trade_plan?.contractFamily === 'OPTIONS' && blocklyRiskVersion !== row.control_version) {
+      const { data: recent, error: recentError } = await db.from('quantum_demo_bot_orders').select('profit').eq('user_id', USER).eq('control_version', row.control_version).in('status', ['won','lost','sold']).order('created_at', { ascending: false }).limit(1000);
+      if (recentError || !Array.isArray(recent)) throw Error('Blockly recovery state could not be restored from the order ledger.');
+      blocklyLossStreak = 0;
+      for (const order of recent) { if (Number(order.profit) < 0) blocklyLossStreak += 1; else break; }
+      blocklyRiskVersion = row.control_version;
+    }
     control = row;
     if (await unresolvedCount() > 0) {
       await recordProblem('A Demo order is still unresolved; no new purchase will be permitted until reconciliation completes.');

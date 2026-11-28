@@ -2,6 +2,7 @@ node_modules
 .next
 out
 /public/native-deriv/
+/public/native-deriv-free/
 .env*
 !.env.example
 .vercel
