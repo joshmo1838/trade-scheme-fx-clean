@@ -74,6 +74,7 @@ export default function NativeDerivBuilder() {
   const onMessage=(event:MessageEvent)=>{
    if(!trustedEditorOrigins.has(event.origin)||event.source!==frame.current?.contentWindow||event.data?.source!=='TSFX_BLOCKLY')return;
    const data=event.data;
+   const d=data;
    if(data.type==='PLAN_ERROR'){
     const planMessages:Record<string,string>={
      BLOCKLY_CURRENCY_SYNC_REQUIRED:'Syncing Blockly currency with your verified Demo account. Wait a moment, then try again.',
@@ -108,7 +109,7 @@ export default function NativeDerivBuilder() {
     try{
      const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
-      tradePlan:data.plan,
+      tradePlan:d.plan,
       expectedVersion:status?.run?.version??0,confirmVirtualDemoAutomation:data.plan?.demoAuthorized===true,
      }:{action,expectedVersion:status?.run?.version??0})});
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
