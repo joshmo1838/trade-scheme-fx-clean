@@ -52,14 +52,26 @@ try {
   const workspaceSource = await readFile(path.join(source, "src/external/bot-skeleton/scratch/dbot.js"), "utf8");
   const hasFreshWorkspaceReset = workspaceSource.includes("TSFX_FRESH_DERIV_WORKSPACE_V2");
   const hasSessionRiskBootstrap = (await readFile(path.join(destination, "index.html"), "utf8")).includes("TSFX_SESSION_RISK_BLOCK_V1");
+  const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
+  const hasUsdCurrencyPatch = currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasUsdCurrencyPatch;
 } catch {
   rebuild = true;
 }
 
 const patchVendorStartup = async () => {
+  const currencyUtilsPath = path.join(source, "src/external/bot-skeleton/scratch/utils/index.js");
+  let currencyUtils = await readFile(currencyUtilsPath, "utf8");
+  if (!currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1")) {
+    const currencySetter = `export const setCurrency = block_instance => {\n    const currency_field = block_instance.getField('CURRENCY_LIST');\n    const { currency } = DBotStore.instance.client;\n    currency_field?.setValue(getCurrencyDisplayCode(currency));\n};`;
+    const usdCurrencySetter = `export const setCurrency = block_instance => {\n    // TSFX_BLOCKLY_USD_CURRENCY_V1: keep displayed risk and stake currency aligned to the USD-only Demo plan.\n    const currency_field = block_instance.getField('CURRENCY_LIST');\n    currency_field?.setValue(getCurrencyDisplayCode('USD'));\n};`;
+    if (!currencyUtils.includes(currencySetter)) throw new Error("Deriv currency setter changed; update the USD Blockly currency patch.");
+    currencyUtils = currencyUtils.replace(currencySetter, usdCurrencySetter);
+    await writeFile(currencyUtilsPath, currencyUtils);
+  }
+
   const appContentPath = path.join(source, "src/app/app-content.jsx");
   let appContent = await readFile(appContentPath, "utf8");
   if (!appContent.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V1")) {
