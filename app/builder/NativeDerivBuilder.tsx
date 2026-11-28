@@ -52,11 +52,6 @@ export default function NativeDerivBuilder() {
   }
  },[strategy,busy,demoCurrency]);
 
- useEffect(()=>{
-  const selectedId=new URL(window.location.href).searchParams.get('strategyId');
-  const selected=STRATEGIES.find(item=>item.id===selectedId);
-  if(selected){setStrategy(selected);setSrc(`${editorOrigin}/?native_deriv=1&senfx_strategy=${encodeURIComponent(selected.id)}&tsfx_fresh=1#bot_builder`);}
- },[]);
 
  useEffect(()=>{
   let live=true;

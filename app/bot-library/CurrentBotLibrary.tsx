@@ -1,5 +1,8 @@
 import Link from 'next/link';
+import type { Metadata } from "next";
 import QuantumBotCatalog from '@/app/dashboard/v4/QuantumBotCatalog';
+
+export const metadata: Metadata = { title: "New Blockly Workspace | Trade Scheme FX" };
 
 export default function CurrentBotLibrary(){
   return <main className="appShell">
@@ -8,11 +11,11 @@ export default function CurrentBotLibrary(){
       <Link className="button secondary small" href="/dashboard">Dashboard</Link>
     </header>
     <section className="dashContent" style={{maxWidth:1500}}>
-      <p className="eyebrow">CURRENT STRATEGY SET · VERSION 4.0</p>
-      <h1>Trade Scheme FX bots</h1>
-      <p className="muted">This library shows the current 4.0 strategies. Choose a strategy to view its reference in the official Deriv DBot workspace.</p>
+      <p className="eyebrow">TRADE SCHEME FX · CLEAN WORKSPACE</p>
+      <h1>Start building again</h1>
+      <p className="muted">The previous bot catalog and saved bot records have been cleared. Customer accounts and Deriv connections are preserved.</p>
       <QuantumBotCatalog/>
-      <p className="disclaimer">The strategy references are research-only. They do not place Deriv orders, and DBot Run remains disabled. Real-money trading stays disabled.</p>
+      <p className="disclaimer">The new Blockly workspace starts blank. Real-money execution remains disabled.</p>
     </section>
   </main>;
 }

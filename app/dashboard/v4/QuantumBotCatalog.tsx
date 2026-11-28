@@ -1,26 +1,24 @@
 'use client';
 
-import {STRATEGIES} from '@/lib/quantum/strategies';
-import type {CSSProperties} from 'react';
+import Link from 'next/link';
 import styles from './workspace.module.css';
 
 type Props={premium?:boolean};
 
 export default function QuantumBotCatalog({premium=false}:Props){
-  return <section className={styles.quantumCatalog} aria-label={premium?'Premium AI strategy bots':'Trade Scheme FX 4.0 strategy bots'}>
+  return <section className={styles.quantumCatalog} aria-label="Fresh Blockly workspace">
     <div className={styles.quantumCatalogHead}>
-      <div><small>TRADE SCHEME FX · VERSION 4.0</small><h2>{premium?'Premium AI Bots':'Strategy bots'}</h2></div>
-      <span>16 CURRENT STRATEGIES · DEMO RUN</span>
+      <div><small>TRADE SCHEME FX · CLEAN WORKSPACE</small><h2>{premium?'Premium AI Bots':'Blockly Bot Workspace'}</h2></div>
+      <span>READY TO BUILD</span>
     </div>
-    <p className={styles.quantumCatalogNote}>{premium?'Choose a Premium AI Bot to open its selected strategy in the full-screen Deriv DBot workspace.':'Choose a strategy to open its selected bot in the full-screen Deriv DBot workspace.'} Virtual-funds Demo controls are available from the workspace header.</p>
+    <p className={styles.quantumCatalogNote}>The old bot catalog and Blockly strategies have been cleared. Your customer accounts and Deriv connections remain in place.</p>
     <div className={styles.quantumBotGrid}>
-      {STRATEGIES.map((strategy,index)=><article key={strategy.id} className={styles.quantumBotCard} style={{'--bot-accent':strategy.color} as CSSProperties}>
-        <div className={styles.quantumBotArt} aria-hidden="true"><i/><i/><i/><b>{String(index+1).padStart(2,'0')}</b></div>
-        <small>{strategy.model.replaceAll('_',' ')} · {strategy.mode}</small>
-        <h3>{strategy.name}</h3>
-        <p>{strategy.rule}</p>
-        <button type="button" onClick={()=>window.location.assign(`${premium?'/builder':'/builder/free'}?strategyId=${encodeURIComponent(strategy.id)}`)}>RUN AI BOT</button>
-      </article>)}
+      <article className={styles.quantumBotCard}>
+        <small>NEW BOT</small>
+        <h3>Start with a blank workspace</h3>
+        <p>Open the official Deriv Blockly editor and add blocks for a new bot.</p>
+        <Link href={premium?'/builder':'/builder/free'}>OPEN BLOCKLY WORKSPACE</Link>
+      </article>
     </div>
   </section>;
 }

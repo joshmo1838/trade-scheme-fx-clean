@@ -11,7 +11,7 @@ import styles from './workspace.module.css';
 
 const themes:Record<string,{color:string;icon:string;description:string}>={
   'Bulk Trader':{color:'#22d3ee',icon:'▥',description:'Plan batch exposure'},
-  'Premium AI Bots':{color:'#fbbf24',icon:'◇',description:'Current 4.0 research strategies'},
+  'Premium AI Bots':{color:'#fbbf24',icon:'◇',description:'Build from blank Blockly blocks'},
   Speedbot:{color:'#fb7185',icon:'ϟ',description:'Live digit research'},
   'Manual Trader':{color:'#34d399',icon:'↗',description:'Manual paper practice'},
   'Apex Bot':{color:'#a78bfa',icon:'△',description:'Strict strategy research'},
@@ -24,7 +24,7 @@ const themes:Record<string,{color:string;icon:string;description:string}>={
   'Signal AI':{color:'#c084fc',icon:'✧',description:'Signal research'},
   Charts:{color:'#34d399',icon:'▥',description:'Public-market candles'},
   'Bot Builder':{color:'#22d3ee',icon:'▦',description:'Official Deriv Blockly'},
-  'Free Bots':{color:'#60a5fa',icon:'◇',description:'Current 4.0 research strategies'},
+  'Free Bots':{color:'#60a5fa',icon:'◇',description:'Build from blank Blockly blocks'},
   'Auto AI':{color:'#a78bfa',icon:'✦',description:'Golden Rule validation'},
 };
 
