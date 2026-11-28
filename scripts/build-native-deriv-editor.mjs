@@ -3,11 +3,14 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { STRATEGIES } from "../lib/quantum/strategy-catalog.mjs";
+import { createStrategyBootstrap } from "../lib/quantum/strategy-builder-reference.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "vendor/deriv-trading-bot");
 const dist = path.join(source, "dist");
 const destination = path.join(root, "public/native-deriv");
+const strategyBootstrap = createStrategyBootstrap(STRATEGIES);
 
 const run = (command, args) => {
   const result = spawnSync(command, args, {
@@ -48,10 +51,10 @@ try {
   const hasStartupFallback = entry.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V1") || await containsFileText(jsDirectory, "TSFX_BLOCKLY_STARTUP_FALLBACK_V1");
   const workspaceSource = await readFile(path.join(source, "src/external/bot-skeleton/scratch/dbot.js"), "utf8");
   const hasFreshWorkspaceReset = workspaceSource.includes("TSFX_FRESH_DERIV_WORKSPACE_V2");
-  const hasEmptyBotWorkspace = entry.includes("TSFX_EMPTY_BOT_WORKSPACE_V1");
+  const hasSessionRiskBootstrap = (await readFile(path.join(destination, "index.html"), "utf8")).includes("TSFX_SESSION_RISK_BLOCK_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasEmptyBotWorkspace;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap;
 } catch {
   rebuild = true;
 }
@@ -116,12 +119,8 @@ const patchVendorStartup = async () => {
         blockly_store.setLoading(false);`;
   const workspaceReplacement = `        blockly_store.setLoading(true);
         try {
+            // Keep Deriv's official starter trade_definition and workspace blocks visible.
             await DBot.initWorkspace('/', this.dbot_store, this.api_helpers_store, ui.is_mobile, false);
-            // TSFX_EMPTY_BOT_WORKSPACE_V1: selected bots open on a clean canvas.
-            if (new URLSearchParams(window.location.search).get('tsfx_fresh') === '1') {
-                window.Blockly?.derivWorkspace?.clear();
-                console.info('TSFX_EMPTY_BOT_WORKSPACE_V1: cleared the obsolete DBot starter blocks.');
-            }
             blockly_store.setContainerSize();
         } catch (error) {
             console.error('Blockly workspace initialization failed:', error);
@@ -200,7 +199,7 @@ const safetyShim = `<script>
     style.textContent = "@media(max-width:768px){.bot{--bot-content-height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px));--tab-content-height-mobile:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}.main{height:calc(var(--tsfx-mobile-vh,100dvh) - 60px)}.bot-builder{height:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}#scratch_div{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px))!important}.bot-builder .injectionDiv{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 164px))!important}}";
     (document.head || document.documentElement).appendChild(style);
   }
-  let runState = { canRun: false, running: false, currency: null, sessionStopLoss: null, sessionTakeProfit: null, message: "Checking the selected Trade Scheme FX Demo account…" };
+  let runState = { canRun: false, running: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…" };
   const postToParent = (type, payload = {}) => {
     if (!window.parent || window.parent === window) return;
     window.parent.postMessage({ source: "TSFX_BLOCKLY", type, ...payload }, "*");
@@ -218,6 +217,7 @@ const safetyShim = `<script>
     const tradeType = blocks.find(block => block.type === "trade_definition_tradetype");
     const contractType = blocks.find(block => block.type === "trade_definition_contracttype");
     const options = blocks.find(block => block.type === "trade_definition_multiplier");
+    const sessionRisk = blocks.find(block => block.type === "tsfx_session_risk");
     const stopLoss = options?.getChildByType?.("multiplier_stop_loss");
     const takeProfit = options?.getChildByType?.("multiplier_take_profit");
     const currency = options?.getFieldValue?.("CURRENCY_LIST");
@@ -233,10 +233,11 @@ const safetyShim = `<script>
       stake: numberInput(options, "AMOUNT"),
       perTradeStopLoss: numberInput(stopLoss, "AMOUNT"),
       perTradeTakeProfit: numberInput(takeProfit, "AMOUNT"),
-      // Session caps are configured in the Trade Scheme risk panel. Keep them
+      // Session caps are read from the Blockly Session Risk block and stay
       // separate from Deriv's per-contract Multiplier stop loss and take profit.
-      sessionStopLoss: runState.sessionStopLoss,
-      sessionTakeProfit: runState.sessionTakeProfit,
+      sessionStopLoss: Number(sessionRisk?.getFieldValue?.("STOP_LOSS")),
+      sessionTakeProfit: Number(sessionRisk?.getFieldValue?.("TAKE_PROFIT")),
+      demoAuthorized: sessionRisk?.getFieldValue?.("DEMO_AUTHORIZED") === "TRUE",
     };
   };
   const isSupportedPlan = () => {
@@ -253,7 +254,8 @@ const safetyShim = `<script>
       Number.isFinite(plan.perTradeTakeProfit) && plan.perTradeTakeProfit > 0 && plan.perTradeTakeProfit <= 1000 &&
       Number.isFinite(plan.sessionStopLoss) && plan.sessionStopLoss >= plan.stake &&
       plan.sessionStopLoss <= 1000 &&
-      Number.isFinite(plan.sessionTakeProfit) && plan.sessionTakeProfit > 0 && plan.sessionTakeProfit <= 1000;
+      Number.isFinite(plan.sessionTakeProfit) && plan.sessionTakeProfit > 0 && plan.sessionTakeProfit <= 1000 &&
+      plan.demoAuthorized === true;
   };
   const invalidPlanCode = plan => {
     if (!Number.isFinite(plan.stake) || plan.stake <= 0) return "BLOCKLY_STAKE_REQUIRED";
@@ -262,6 +264,7 @@ const safetyShim = `<script>
     if (!Number.isFinite(plan.sessionStopLoss) || plan.sessionStopLoss <= 0 || plan.sessionStopLoss > 1000) return "BLOCKLY_SESSION_STOP_LOSS_REQUIRED";
     if (plan.sessionStopLoss < plan.stake) return "SESSION_STOP_LOSS_BELOW_STAKE";
     if (!Number.isFinite(plan.sessionTakeProfit) || plan.sessionTakeProfit <= 0 || plan.sessionTakeProfit > 1000) return "BLOCKLY_SESSION_TAKE_PROFIT_REQUIRED";
+    if (plan.demoAuthorized !== true) return "BLOCKLY_DEMO_AUTHORIZATION_REQUIRED";
     return "BLOCKLY_SETTINGS_NOT_READY";
   };
   let lastRunActivationAt = 0;
@@ -327,8 +330,6 @@ const safetyShim = `<script>
       canRun: event.data.canRun === true,
       running: event.data.running === true,
       currency: ["USD", "AUD"].includes(event.data.currency) ? event.data.currency : null,
-      sessionStopLoss: Number.isFinite(event.data.sessionStopLoss) ? event.data.sessionStopLoss : null,
-      sessionTakeProfit: Number.isFinite(event.data.sessionTakeProfit) ? event.data.sessionTakeProfit : null,
       message: String(event.data.message || ""),
     };
     apply();
@@ -608,7 +609,7 @@ const rewriteReferences = async directory => {
       }
       if (target === path.join(destination, "index.html")) {
         output = output.replace("<head>", `<head>${localStorageShim}`)
-          .replace("</body>", `${safetyShim}${touchNumberFieldsShim}</body>`)
+          .replace("</body>", `${strategyBootstrap}${safetyShim}${touchNumberFieldsShim}</body>`)
           .replace("<title>Automate Your Trades | Deriv Bot</title>", "<title>Deriv Blockly Editor | Trade Scheme FX</title>");
       }
       if (output !== input) await writeFile(target, output);
