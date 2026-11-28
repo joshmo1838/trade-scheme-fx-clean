@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/build-native-deriv-editor.mjs",
+    "prebuild": "node scripts/build-native-deriv-editor.mjs && node scripts/build-free-bot-deriv-editor.mjs",
     "build": "next build",
     "start": "next start",
     "worker:forward": "node worker/senfx-forward-worker.mjs",

@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
         source: "/",
         has: [{ type: "query", key: "native_deriv", value: "1" }],
         destination: "/native-deriv/index.html",
+      }, {
+        source: "/",
+        has: [{ type: "query", key: "native_deriv_free", value: "1" }],
+        destination: "/native-deriv-free/index.html",
       }],
     };
   },
@@ -19,8 +23,17 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Security-Policy", value: editorCsp }],
       },
       {
+        source: "/native-deriv-free/:path*",
+        headers: [{ key: "Content-Security-Policy", value: editorCsp }],
+      },
+      {
         source: "/",
         has: [{ type: "query", key: "native_deriv", value: "1" }],
+        headers: [{ key: "Content-Security-Policy", value: editorCsp }],
+      },
+      {
+        source: "/",
+        has: [{ type: "query", key: "native_deriv_free", value: "1" }],
         headers: [{ key: "Content-Security-Policy", value: editorCsp }],
       },
     ];

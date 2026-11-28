@@ -19,7 +19,7 @@ export default function QuantumBotCatalog({premium=false}:Props){
         <small>{strategy.model.replaceAll('_',' ')} · {strategy.mode}</small>
         <h3>{strategy.name}</h3>
         <p>{strategy.rule}</p>
-        <button type="button" onClick={()=>window.location.assign(`/builder?strategyId=${encodeURIComponent(strategy.id)}`)}>RUN AI BOT</button>
+        <button type="button" onClick={()=>window.location.assign(`${premium?'/builder':'/builder/free'}?strategyId=${encodeURIComponent(strategy.id)}`)}>RUN AI BOT</button>
       </article>)}
     </div>
   </section>;
