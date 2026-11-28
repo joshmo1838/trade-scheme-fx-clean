@@ -1,0 +1,130 @@
+<g xmlns="http://www.w3.org/2000/svg" data-id="kp_market" style="display: block;" transform="translate(16, 48)" class="blocklySelected">
+  <path class="blocklyPath" stroke="#acacac" fill="#e5e5e5" d=" m 0,0  m 0,4 a 4 4 0 0,1 4,-4  h 8  c 2,0  3,1  4,2  l 4,4  c 1,1  2,2  4,2  h 12  c 2,0  3,-1  4,-2  l 4,-4  c 1,-1  2,-2  4,-2  h 553.3359375 a 4 4 0 0,1 4,4  v 8  V 42  V 50  V 84  V 92  V 126  V 134  V 168  V 172  V 172 a 4 4 0 0,1 -4,4  h -553.3359375  c -2,0  -3,1  -4,2  l -4,4  c -1,1  -2,2  -4,2  h -12  c -2,0  -3,-1  -4,-2  l -4,-4  c -1,-1  -2,-2  -4,-2  h -8 a 4 4 0 0,1 -4,-4 z&#10;"></path>
+  <g data-id="kp_trade_type" transform="translate(0, 176)">
+    <path class="blocklyPath" stroke="#acacac" fill="#e5e5e5" d=" m 0,0  m 0,4 a 4 4 0 0,1 4,-4  h 8  c 2,0  3,1  4,2  l 4,4  c 1,1  2,2  4,2  h 12  c 2,0  3,-1  4,-2  l 4,-4  c 1,-1  2,-2  4,-2  h 276.0859375 a 4 4 0 0,1 4,4  v 8  V 42  V 46  V 46 a 4 4 0 0,1 -4,4  h -276.0859375  c -2,0  -3,1  -4,2  l -4,4  c -1,1  -2,2  -4,2  h -12  c -2,0  -3,-1  -4,-2  l -4,-4  c -1,-1  -2,-2  -4,-2  h -8 a 4 4 0 0,1 -4,-4 z&#10;"></path>
+    <g data-id="kp_contract_type" transform="translate(0, 50)">
+      <path class="blocklyPath" stroke="#acacac" fill="#e5e5e5" d=" m 0,0  m 0,4 a 4 4 0 0,1 4,-4  h 8  c 2,0  3,1  4,2  l 4,4  c 1,1  2,2  4,2  h 12  c 2,0  3,-1  4,-2  l 4,-4  c 1,-1  2,-2  4,-2  h 153.046875 a 4 4 0 0,1 4,4  v 8  V 42  V 46  V 46 a 4 4 0 0,1 -4,4  h -153.046875  c -2,0  -3,1  -4,2  l -4,4  c -1,1  -2,2  -4,2  h -12  c -2,0  -3,-1  -4,-2  l -4,-4  c -1,-1  -2,-2  -4,-2  h -8 a 4 4 0 0,1 -4,-4 z&#10;"></path>
+      <g data-id="kp_interval" transform="translate(0, 50)">
+        <path class="blocklyPath" stroke="#acacac" fill="#e5e5e5" d=" m 0,0  m 0,4 a 4 4 0 0,1 4,-4  h 8  c 2,0  3,1  4,2  l 4,4  c 1,1  2,2  4,2  h 12  c 2,0  3,-1  4,-2  l 4,-4  c 1,-1  2,-2  4,-2  h 253.359375 a 4 4 0 0,1 4,4  v 8  V 42  V 46  V 46 a 4 4 0 0,1 -4,4  h -253.359375  c -2,0  -3,1  -4,2  l -4,4  c -1,1  -2,2  -4,2  h -12  c -2,0  -3,-1  -4,-2  l -4,-4  c -1,-1  -2,-2  -4,-2  h -8 a 4 4 0 0,1 -4,-4 z&#10;"></path>
+        <g data-id="kp_restart_buy_sell" transform="translate(0, 50)" class="">
+          <path class="blocklyPath" stroke="#acacac" fill="#e5e5e5" d=" m 0,0  m 0,4 a 4 4 0 0,1 4,-4  h 8  c 2,0  3,1  4,2  l 4,4  c 1,1  2,2  4,2  h 12  c 2,0  3,-1  4,-2  l 4,-4  c 1,-1  2,-2  4,-2  h 428.1484375 a 4 4 0 0,1 4,4  v 8  V 42  V 46  V 46 a 4 4 0 0,1 -4,4  h -428.1484375  c -2,0  -3,1  -4,2  l -4,4  c -1,1  -2,2  -4,2  h -12  c -2,0  -3,-1  -4,-2  l -4,-4  c -1,-1  -2,-2  -4,-2  h -8 a 4 4 0 0,1 -4,-4 z&#10;"></path>
+          <g data-id="kp_restart_error" transform="translate(0, 50)">
+            <path class="blocklyPath" stroke="#acacac" fill="#e5e5e5" d=" m 0,0  m 0,4 a 4 4 0 0,1 4,-4  h 8  c 2,0  3,1  4,2  l 4,4  c 1,1  2,2  4,2  h 12  c 2,0  3,-1  4,-2  l 4,-4  c 1,-1  2,-2  4,-2  h 465.2734375 a 4 4 0 0,1 4,4  v 8  V 42  V 46  V 46 a 4 4 0 0,1 -4,4  h -509.2734375 a 4 4 0 0,1 -4,-4 z&#10;"></path>
+            <g transform="translate(8,14.5)">
+              <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Restart last trade on error (bot ignores the unsuccessful trade):</text>
+            </g>
+            <g class="blocklyEditableText" transform="translate(489.2890625,8)" style="cursor: default;">
+              <rect rx="4" ry="4" x="0" y="0" height="34" width="19.984375" class="blocklyFieldRect"></rect>
+              <text class="blocklyText blocklyCheckbox" dominant-baseline="central" style="display: block;" x="4" y="17">✓</text>
+            </g>
+          </g>
+          <g transform="translate(8,14.5)">
+            <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Restart buy/sell on error (disable for better performance):</text>
+          </g>
+          <g class="blocklyEditableText" transform="translate(452.1640625,8)" style="cursor: default;">
+            <rect rx="4" ry="4" x="0" y="0" height="34" width="19.984375" class="blocklyFieldRect"></rect>
+            <text class="blocklyText blocklyCheckbox" dominant-baseline="central" style="display: none;" x="4" y="17">✓</text>
+          </g>
+        </g>
+        <g transform="translate(8,14.5)">
+          <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Default Candle Interval:</text>
+        </g>
+        <g class="blocklyEditableText" transform="translate(194.359375,8)" style="cursor: default;">
+          <rect rx="4" ry="4" x="0" y="0" height="34" width="103" class="blocklyFieldRect blocklyDropdownRect" stroke="#acacac" fill="transparent"></rect>
+          <text class="blocklyText blocklyDropdownText" dominant-baseline="central" text-anchor="start" x="8" y="17">1 minute</text>
+          <image style="display: none;"></image>
+          <image height="12px" width="12px" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMi43MSIgaGVpZ2h0PSI4Ljc5IiB2aWV3Qm94PSIwIDAgMTIuNzEgOC43OSI+PHRpdGxlPmRyb3Bkb3duLWFycm93PC90aXRsZT48ZyBvcGFjaXR5PSIwLjEiPjxwYXRoIGQ9Ik0xMi43MSwyLjQ0QTIuNDEsMi40MSwwLDAsMSwxMiw0LjE2TDguMDgsOC4wOGEyLjQ1LDIuNDUsMCwwLDEtMy40NSwwTDAuNzIsNC4xNkEyLjQyLDIuNDIsMCwwLDEsMCwyLjQ0LDIuNDgsMi40OCwwLDAsMSwuNzEuNzFDMSwwLjQ3LDEuNDMsMCw2LjM2LDBTMTEuNzUsMC40NiwxMiwuNzFBMi40NCwyLjQ0LDAsMCwxLDEyLjcxLDIuNDRaIiBmaWxsPSIjMjMxZjIwIi8+PC9nPjxwYXRoIGQ9Ik02LjM2LDcuNzlhMS40MywxLjQzLDAsMCwxLTEtLjQyTDEuNDIsMy40NWExLjQ0LDEuNDQsMCwwLDEsMC0yYzAuNTYtLjU2LDkuMzEtMC41Niw5Ljg3LDBhMS40NCwxLjQ0LDAsMCwxLDAsMkw3LjM3LDcuMzdBMS40MywxLjQzLDAsMCwxLDYuMzYsNy43OVoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" transform="translate(83,11)"></image>
+        </g>
+      </g>
+      <g transform="translate(8,14.5)">
+        <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Contract Type:</text>
+      </g>
+      <g class="blocklyEditableText" transform="translate(125.1484375,8)" style="cursor: default;">
+        <rect rx="4" ry="4" x="0" y="0" height="34" width="71.8984375" class="blocklyFieldRect blocklyDropdownRect" stroke="#acacac" fill="transparent"></rect>
+        <text class="blocklyText blocklyDropdownText" dominant-baseline="central" text-anchor="start" x="8" y="17">Both</text>
+        <image style="display: none;"></image>
+        <image height="12px" width="12px" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMi43MSIgaGVpZ2h0PSI4Ljc5IiB2aWV3Qm94PSIwIDAgMTIuNzEgOC43OSI+PHRpdGxlPmRyb3Bkb3duLWFycm93PC90aXRsZT48ZyBvcGFjaXR5PSIwLjEiPjxwYXRoIGQ9Ik0xMi43MSwyLjQ0QTIuNDEsMi40MSwwLDAsMSwxMiw0LjE2TDguMDgsOC4wOGEyLjQ1LDIuNDUsMCwwLDEtMy40NSwwTDAuNzIsNC4xNkEyLjQyLDIuNDIsMCwwLDEsMCwyLjQ0LDIuNDgsMi40OCwwLDAsMSwuNzEuNzFDMSwwLjQ3LDEuNDMsMCw2LjM2LDBTMTEuNzUsMC40NiwxMiwuNzFBMi40NCwyLjQ0LDAsMCwxLDEyLjcxLDIuNDRaIiBmaWxsPSIjMjMxZjIwIi8+PC9nPjxwYXRoIGQ9Ik02LjM2LDcuNzlhMS40MywxLjQzLDAsMCwxLTEtLjQyTDEuNDIsMy40NWExLjQ0LDEuNDQsMCwwLDEsMC0yYzAuNTYtLjU2LDkuMzEtMC41Niw5Ljg3LDBhMS40NCwxLjQ0LDAsMCwxLDAsMkw3LjM3LDcuMzdBMS40MywxLjQzLDAsMCwxLDYuMzYsNy43OVoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" transform="translate(51.8984375,11)"></image>
+      </g>
+    </g>
+    <g transform="translate(8,14.5)">
+      <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Trade Type:</text>
+    </g>
+    <g class="blocklyEditableText" transform="translate(102.3046875,8)" style="cursor: default;">
+      <rect rx="4" ry="4" x="0" y="0" height="34" width="80.0625" class="blocklyFieldRect blocklyDropdownRect" stroke="#acacac" fill="transparent"></rect>
+      <text class="blocklyText blocklyDropdownText" dominant-baseline="central" text-anchor="start" x="8" y="17">Digits</text>
+      <image style="display: none;"></image>
+      <image height="12px" width="12px" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMi43MSIgaGVpZ2h0PSI4Ljc5IiB2aWV3Qm94PSIwIDAgMTIuNzEgOC43OSI+PHRpdGxlPmRyb3Bkb3duLWFycm93PC90aXRsZT48ZyBvcGFjaXR5PSIwLjEiPjxwYXRoIGQ9Ik0xMi43MSwyLjQ0QTIuNDEsMi40MSwwLDAsMSwxMiw0LjE2TDguMDgsOC4wOGEyLjQ1LDIuNDUsMCwwLDEtMy40NSwwTDAuNzIsNC4xNkEyLjQyLDIuNDIsMCwwLDEsMCwyLjQ0LDIuNDgsMi40OCwwLDAsMSwuNzEuNzFDMSwwLjQ3LDEuNDMsMCw2LjM2LDBTMTEuNzUsMC40NiwxMiwuNzFBMi40NCwyLjQ0LDAsMCwxLDEyLjcxLDIuNDRaIiBmaWxsPSIjMjMxZjIwIi8+PC9nPjxwYXRoIGQ9Ik02LjM2LDcuNzlhMS40MywxLjQzLDAsMCwxLTEtLjQyTDEuNDIsMy40NWExLjQ0LDEuNDQsMCwwLDEsMC0yYzAuNTYtLjU2LDkuMzEtMC41Niw5Ljg3LDBhMS40NCwxLjQ0LDAsMCwxLDAsMkw3LjM3LDcuMzdBMS40MywxLjQzLDAsMCwxLDYuMzYsNy43OVoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" transform="translate(60.0625,11)"></image>
+    </g>
+    <g transform="translate(190.3671875,14.5)">
+      <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">&gt;</text>
+    </g>
+    <g class="blocklyEditableText" transform="translate(209.6796875,8)" style="cursor: default;">
+      <rect rx="4" ry="4" x="0" y="0" height="34" width="110.40625" class="blocklyFieldRect blocklyDropdownRect" stroke="#acacac" fill="transparent"></rect>
+      <text class="blocklyText blocklyDropdownText" dominant-baseline="central" text-anchor="start" x="8" y="17">Even/Odd</text>
+      <image style="display: none;"></image>
+      <image height="12px" width="12px" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMi43MSIgaGVpZ2h0PSI4Ljc5IiB2aWV3Qm94PSIwIDAgMTIuNzEgOC43OSI+PHRpdGxlPmRyb3Bkb3duLWFycm93PC90aXRsZT48ZyBvcGFjaXR5PSIwLjEiPjxwYXRoIGQ9Ik0xMi43MSwyLjQ0QTIuNDEsMi40MSwwLDAsMSwxMiw0LjE2TDguMDgsOC4wOGEyLjQ1LDIuNDUsMCwwLDEtMy40NSwwTDAuNzIsNC4xNkEyLjQyLDIuNDIsMCwwLDEsMCwyLjQ0LDIuNDgsMi40OCwwLDAsMSwuNzEuNzFDMSwwLjQ3LDEuNDMsMCw2LjM2LDBTMTEuNzUsMC40NiwxMiwuNzFBMi40NCwyLjQ0LDAsMCwxLDEyLjcxLDIuNDRaIiBmaWxsPSIjMjMxZjIwIi8+PC9nPjxwYXRoIGQ9Ik02LjM2LDcuNzlhMS40MywxLjQzLDAsMCwxLTEtLjQyTDEuNDIsMy40NWExLjQ0LDEuNDQsMCwwLDEsMC0yYzAuNTYtLjU2LDkuMzEtMC41Niw5Ljg3LDBhMS40NCwxLjQ0LDAsMCwxLDAsMkw3LjM3LDcuMzdBMS40MywxLjQzLDAsMCwxLDYuMzYsNy43OVoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" transform="translate(90.40625,11)"></image>
+    </g>
+  </g>
+  <g transform="translate(8,14.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Market:</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(74.2265625,8)" style="cursor: default;">
+    <rect rx="4" ry="4" x="0" y="0" height="34" width="152.5625" class="blocklyFieldRect blocklyDropdownRect" stroke="#acacac" fill="transparent"></rect>
+    <text class="blocklyText blocklyDropdownText" dominant-baseline="central" text-anchor="start" x="8" y="17">synthetic_index</text>
+    <image style="display: none;"></image>
+    <image height="12px" width="12px" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMi43MSIgaGVpZ2h0PSI4Ljc5IiB2aWV3Qm94PSIwIDAgMTIuNzEgOC43OSI+PHRpdGxlPmRyb3Bkb3duLWFycm93PC90aXRsZT48ZyBvcGFjaXR5PSIwLjEiPjxwYXRoIGQ9Ik0xMi43MSwyLjQ0QTIuNDEsMi40MSwwLDAsMSwxMiw0LjE2TDguMDgsOC4wOGEyLjQ1LDIuNDUsMCwwLDEtMy40NSwwTDAuNzIsNC4xNkEyLjQyLDIuNDIsMCwwLDEsMCwyLjQ0LDIuNDgsMi40OCwwLDAsMSwuNzEuNzFDMSwwLjQ3LDEuNDMsMCw2LjM2LDBTMTEuNzUsMC40NiwxMiwuNzFBMi40NCwyLjQ0LDAsMCwxLDEyLjcxLDIuNDRaIiBmaWxsPSIjMjMxZjIwIi8+PC9nPjxwYXRoIGQ9Ik02LjM2LDcuNzlhMS40MywxLjQzLDAsMCwxLTEtLjQyTDEuNDIsMy40NWExLjQ0LDEuNDQsMCwwLDEsMC0yYzAuNTYtLjU2LDkuMzEtMC41Niw5Ljg3LDBhMS40NCwxLjQ0LDAsMCwxLDAsMkw3LjM3LDcuMzdBMS40MywxLjQzLDAsMCwxLDYuMzYsNy43OVoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" transform="translate(132.5625,11)"></image>
+  </g>
+  <g transform="translate(234.7890625,14.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">&gt;</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(254.1015625,8)" style="cursor: default;">
+    <rect rx="4" ry="4" x="0" y="0" height="34" width="143.265625" class="blocklyFieldRect blocklyDropdownRect" stroke="#acacac" fill="transparent"></rect>
+    <text class="blocklyText blocklyDropdownText" dominant-baseline="central" text-anchor="start" x="8" y="17">random_index</text>
+    <image style="display: none;"></image>
+    <image height="12px" width="12px" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMi43MSIgaGVpZ2h0PSI4Ljc5IiB2aWV3Qm94PSIwIDAgMTIuNzEgOC43OSI+PHRpdGxlPmRyb3Bkb3duLWFycm93PC90aXRsZT48ZyBvcGFjaXR5PSIwLjEiPjxwYXRoIGQ9Ik0xMi43MSwyLjQ0QTIuNDEsMi40MSwwLDAsMSwxMiw0LjE2TDguMDgsOC4wOGEyLjQ1LDIuNDUsMCwwLDEtMy40NSwwTDAuNzIsNC4xNkEyLjQyLDIuNDIsMCwwLDEsMCwyLjQ0LDIuNDgsMi40OCwwLDAsMSwuNzEuNzFDMSwwLjQ3LDEuNDMsMCw2LjM2LDBTMTEuNzUsMC40NiwxMiwuNzFBMi40NCwyLjQ0LDAsMCwxLDEyLjcxLDIuNDRaIiBmaWxsPSIjMjMxZjIwIi8+PC9nPjxwYXRoIGQ9Ik02LjM2LDcuNzlhMS40MywxLjQzLDAsMCwxLTEtLjQyTDEuNDIsMy40NWExLjQ0LDEuNDQsMCwwLDEsMC0yYzAuNTYtLjU2LDkuMzEtMC41Niw5Ljg3LDBhMS40NCwxLjQ0LDAsMCwxLDAsMkw3LjM3LDcuMzdBMS40MywxLjQzLDAsMCwxLDYuMzYsNy43OVoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" transform="translate(123.265625,11)"></image>
+  </g>
+  <g transform="translate(405.3671875,14.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">&gt;</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(424.6796875,8)" style="cursor: default;">
+    <rect rx="4" ry="4" x="0" y="0" height="34" width="172.65625" class="blocklyFieldRect blocklyDropdownRect" stroke="#acacac" fill="transparent"></rect>
+    <text class="blocklyText blocklyDropdownText" dominant-baseline="central" text-anchor="start" x="8" y="17">Volatility 25 Index</text>
+    <image style="display: none;"></image>
+    <image height="12px" width="12px" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMi43MSIgaGVpZ2h0PSI4Ljc5IiB2aWV3Qm94PSIwIDAgMTIuNzEgOC43OSI+PHRpdGxlPmRyb3Bkb3duLWFycm93PC90aXRsZT48ZyBvcGFjaXR5PSIwLjEiPjxwYXRoIGQ9Ik0xMi43MSwyLjQ0QTIuNDEsMi40MSwwLDAsMSwxMiw0LjE2TDguMDgsOC4wOGEyLjQ1LDIuNDUsMCwwLDEtMy40NSwwTDAuNzIsNC4xNkEyLjQyLDIuNDIsMCwwLDEsMCwyLjQ0LDIuNDgsMi40OCwwLDAsMSwuNzEuNzFDMSwwLjQ3LDEuNDMsMCw2LjM2LDBTMTEuNzUsMC40NiwxMiwuNzFBMi40NCwyLjQ0LDAsMCwxLDEyLjcxLDIuNDRaIiBmaWxsPSIjMjMxZjIwIi8+PC9nPjxwYXRoIGQ9Ik02LjM2LDcuNzlhMS40MywxLjQzLDAsMCwxLTEtLjQyTDEuNDIsMy40NWExLjQ0LDEuNDQsMCwwLDEsMC0yYzAuNTYtLjU2LDkuMzEtMC41Niw5Ljg3LDBhMS40NCwxLjQ0LDAsMCwxLDAsMkw3LjM3LDcuMzdBMS40MywxLjQzLDAsMCwxLDYuMzYsNy43OVoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" transform="translate(152.65625,11)"></image>
+  </g>
+  <g transform="translate(8,56.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Alternate markets (Continuous Indices only):</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(351.4921875,50)" style="cursor: default;">
+    <rect rx="4" ry="4" x="0" y="0" height="34" width="19.984375" class="blocklyFieldRect"></rect>
+    <text class="blocklyText blocklyCheckbox" dominant-baseline="central" style="display: none;" x="4" y="17">✓</text>
+  </g>
+  <g transform="translate(379.4765625,56.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">every</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(428.921875,50)" style="cursor: text;">
+    <rect rx="4" ry="4" x="0" y="0" height="34" width="25.203125" class="blocklyFieldRect" stroke="#acacac" style="display: block;"></rect>
+    <text class="blocklyText" dominant-baseline="central" x="8" y="17">1</text>
+  </g>
+  <g transform="translate(462.125,56.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">run(s)</text>
+  </g>
+  <g transform="translate(8,98.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Auto-scan volatility markets and trade first match:</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(394.7109375,92)" style="cursor: default;">
+    <rect rx="4" ry="4" x="0" y="0" height="34" width="19.984375" class="blocklyFieldRect"></rect>
+    <text class="blocklyText blocklyCheckbox" dominant-baseline="central" style="display: none;" x="4" y="17">✓</text>
+  </g>
+  <g transform="translate(8,140.5)">
+    <text class="blocklyText" dominant-baseline="central" x="0" y="10.5">Virtual Hook:</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(117.265625,134)" style="cursor: default;">
+    <rect rx="4" ry="4" x="0" y="0" height="34" width="19.984375" class="blocklyFieldRect"></rect>
+    <text class="blocklyText blocklyCheckbox" dominant-baseline="central" style="display: none;" x="4" y="17">✓</text>
+  </g>
+  <g class="blocklyEditableText" transform="translate(145.25,136)" style="cursor: pointer;">
+    <rect rx="8" ry="8" x="0" y="2" height="26" width="85.88072204589844" class="blocklyFieldRect" fill="#ffeb3b" stroke="#fff" stroke-width="2" style="filter: drop-shadow(rgba(255, 235, 59, 0.6) 0px 2px 6px);"></rect>
+    <text class="blocklyText" dominant-baseline="central" style="fill: rgb(255, 0, 0); font-weight: 700; font-size: 12px; text-shadow: rgba(0, 0, 0, 0.3) 0px 1px 2px;" x="10" y="18">VH Settings</text>
+  </g>
+</g>

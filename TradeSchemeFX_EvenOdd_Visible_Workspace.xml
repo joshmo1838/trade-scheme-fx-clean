@@ -1,0 +1,158 @@
+<xml xmlns="http://www.w3.org/1999/xhtml" is_dbot="true" collection="false">
+  <variables>
+    <variable type="" id="tsfx_stake" islocal="false" iscloud="false">Stake</variable>
+    <variable type="" id="tsfx_martingale" islocal="false" iscloud="false">Martingale</variable>
+    <variable type="" id="tsfx_take_profit" islocal="false" iscloud="false">Take Profit</variable>
+    <variable type="" id="tsfx_stop_loss" islocal="false" iscloud="false">Stop Loss</variable>
+    <variable type="" id="tsfx_runs" islocal="false" iscloud="false">Runs</variable>
+    <variable type="" id="tsfx_entry_signal" islocal="false" iscloud="false">Entry Signal</variable>
+    <variable type="" id="tsfx_stake_array" islocal="false" iscloud="false">Stake []</variable>
+    <variable type="" id="tsfx_recovery_strategy" islocal="false" iscloud="false">Recovery Strategy</variable>
+    <variable type="" id="tsfx_recovery_confirmation_digits" islocal="false" iscloud="false">Recovery Confirmation Digits</variable>
+    <variable type="" id="tsfx_recovery_mode" islocal="false" iscloud="false">Recovery Mode</variable>
+  </variables>
+
+  <block type="trade_definition" id="tsfx_trade_definition" deletable="false" x="20" y="20">
+    <comment pinned="false" h="96" w="340">Recreated from the visible Trade Scheme video settings. The video does not show the complete custom Analysis Logic, Virtual Hook, purchase, or session-stop implementation. Do not run until those conditions are supplied and reviewed.</comment>
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="tsfx_market" deletable="false" movable="false">
+        <field name="MARKET_LIST">volidx</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">R_25</field>
+        <next>
+          <block type="trade_definition_tradetype" id="tsfx_trade_type" deletable="false" movable="false">
+            <field name="TRADETYPECAT_LIST">digits</field>
+            <field name="TRADETYPE_LIST">evenodd</field>
+            <next>
+              <block type="trade_definition_contracttype" id="tsfx_contract_type" deletable="false" movable="false">
+                <field name="TYPE_LIST">both</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="tsfx_candle_interval" deletable="false" movable="false">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="tsfx_restart_buy_sell" deletable="false" movable="false">
+                        <field name="TIME_MACHINE_ENABLED">FALSE</field>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="tsfx_restart_on_error" deletable="false" movable="false">
+                            <field name="RESTARTONERROR">TRUE</field>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="tsfx_init_stake">
+        <field name="VAR" id="tsfx_stake" variabletype="">Stake</field>
+        <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_stake"><field name="NUM">400</field></shadow></value>
+        <next>
+          <block type="variables_set" id="tsfx_init_martingale">
+            <field name="VAR" id="tsfx_martingale" variabletype="">Martingale</field>
+            <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_martingale"><field name="NUM">2</field></shadow></value>
+            <next>
+              <block type="variables_set" id="tsfx_init_take_profit">
+                <field name="VAR" id="tsfx_take_profit" variabletype="">Take Profit</field>
+                <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_take_profit"><field name="NUM">700</field></shadow></value>
+                <next>
+                  <block type="variables_set" id="tsfx_init_stop_loss">
+                    <field name="VAR" id="tsfx_stop_loss" variabletype="">Stop Loss</field>
+                    <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_stop_loss"><field name="NUM">10000</field></shadow></value>
+                    <next>
+                      <block type="variables_set" id="tsfx_init_runs">
+                        <field name="VAR" id="tsfx_runs" variabletype="">Runs</field>
+                        <value name="VALUE"><shadow type="math_number" id="tsfx_num_runs"><field name="NUM">0</field></shadow></value>
+                        <next>
+                          <block type="variables_set" id="tsfx_init_entry_signal">
+                            <field name="VAR" id="tsfx_entry_signal" variabletype="">Entry Signal</field>
+                            <value name="VALUE"><shadow type="logic_boolean" id="tsfx_bool_entry_signal"><field name="BOOL">FALSE</field></shadow></value>
+                            <next>
+                              <block type="variables_set" id="tsfx_init_stake_array">
+                                <field name="VAR" id="tsfx_stake_array" variabletype="">Stake []</field>
+                                <value name="VALUE">
+                                  <block type="variables_get" id="tsfx_get_stake_for_array">
+                                    <field name="VAR" id="tsfx_stake" variabletype="">Stake</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="variables_set" id="tsfx_init_recovery_strategy">
+                                    <field name="VAR" id="tsfx_recovery_strategy" variabletype="">Recovery Strategy</field>
+                                    <value name="VALUE"><shadow type="math_number" id="tsfx_num_recovery_strategy"><field name="NUM">1</field></shadow></value>
+                                    <next>
+                                      <block type="variables_set" id="tsfx_init_recovery_digits">
+                                        <field name="VAR" id="tsfx_recovery_confirmation_digits" variabletype="">Recovery Confirmation Digits</field>
+                                        <value name="VALUE"><shadow type="math_number" id="tsfx_num_recovery_digits"><field name="NUM">2</field></shadow></value>
+                                        <next>
+                                          <block type="variables_set" id="tsfx_init_recovery_mode">
+                                            <field name="VAR" id="tsfx_recovery_mode" variabletype="">Recovery Mode</field>
+                                            <value name="VALUE"><shadow type="logic_boolean" id="tsfx_bool_recovery_mode"><field name="BOOL">FALSE</field></shadow></value>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="tsfx_trade_options">
+        <mutation has_first_barrier="false" has_second_barrier="false" has_prediction="false"></mutation>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <field name="CURRENCY_LIST">USD</field>
+        <value name="DURATION" strategy_value="duration">
+          <shadow type="math_number_positive" id="tsfx_duration"><field name="NUM">1</field></shadow>
+        </value>
+        <value name="AMOUNT">
+          <shadow type="math_number_positive" id="tsfx_default_amount"><field name="NUM">1</field></shadow>
+          <block type="variables_get" id="tsfx_trade_stake">
+            <field name="VAR" id="tsfx_stake" variabletype="">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+
+  <block type="after_purchase" id="tsfx_after_purchase" x="760" y="20">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="variables_set" id="tsfx_recovery_from_loss">
+        <field name="VAR" id="tsfx_recovery_mode" variabletype="">Recovery Mode</field>
+        <value name="VALUE">
+          <block type="contract_check_result" id="tsfx_check_loss"><field name="CHECK_RESULT">loss</field></block>
+        </value>
+        <next>
+          <block type="controls_if" id="tsfx_reset_recovery_on_win">
+            <value name="IF0">
+              <block type="contract_check_result" id="tsfx_check_win"><field name="CHECK_RESULT">win</field></block>
+            </value>
+            <statement name="DO0">
+              <block type="variables_set" id="tsfx_recovery_false_on_win">
+                <field name="VAR" id="tsfx_recovery_mode" variabletype="">Recovery Mode</field>
+                <value name="VALUE"><shadow type="logic_boolean" id="tsfx_recovery_false"><field name="BOOL">FALSE</field></shadow></value>
+              </block>
+            </statement>
+            <next><block type="trade_again" id="tsfx_trade_again"></block></next>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+</xml>
