@@ -23,9 +23,9 @@ test("selected bot workspace uses Blockly Run as its Demo control", async () => 
   assert.match(builder, /inset:'44px 0 0'/);
   assert.match(builder, /height:'calc\(100dvh - 44px\)'/);
   assert.match(builder, /event\.source!==frame\.current\?\.contentWindow/);
-  assert.match(builder, /tradePlan:\{\.\.\.data\.plan,sessionStopLoss:Number\(sessionStopLoss\),sessionTakeProfit:Number\(sessionTakeProfit\)\}/);
+  assert.match(builder, /tradePlan:data\.plan/);
   assert.match(builder, /type:'RUN_STATE'/);
-  assert.match(builder, /confirmVirtualDemoAutomation:approved/);
+  assert.match(builder, /confirmVirtualDemoAutomation:data\.plan\?\.demoAuthorized===true/);
   assert.match(builder, /canRun:response\.ok&&!!strategy\?\.id/);
   assert.match(builder, /Another bot is running/);
   assert.match(builder, /trustedEditorOrigins\.has\(event\.origin\)/);
@@ -39,10 +39,9 @@ test("selected bot workspace uses Blockly Run as its Demo control", async () => 
   assert.match(controlRoute, /DEMO_BALANCE_BELOW_SESSION_LIMITS/);
   assert.match(builder, /Blockly currency does not match your selected Deriv Demo account/);
   assert.match(builder, /Your Demo balance is below the stake or a session limit/);
-  assert.match(builder, /Session stop loss \(USD\)/);
-  assert.match(builder, /Session take profit \(USD\)/);
-  assert.match(builder, /Authorize virtual Demo only/);
   assert.match(builder, /Emergency Stop/);
+  assert.doesNotMatch(builder, /aria-label="Virtual Demo risk controls"/);
+  assert.match(builder, /BLOCKLY_DEMO_AUTHORIZATION_REQUIRED/);
 });
 
 test("premium workspace sends bot starts through its selected Blockly workspace", async () => {
@@ -171,13 +170,23 @@ test("Blockly Run UI calculates supported plan before using it", async () => {
 });
 
 test("Blockly session caps stay separate from the official per-contract Multiplier limits", async () => {
-  const script = await read("../scripts/build-native-deriv-editor.mjs");
+  const [script, bootstrap, builder] = await Promise.all([
+    read("../scripts/build-native-deriv-editor.mjs"),
+    read("../lib/quantum/strategy-builder-reference.mjs"),
+    read("../app/builder/NativeDerivBuilder.tsx"),
+  ]);
   assert.match(script, /perTradeStopLoss: numberInput\(stopLoss, "AMOUNT"\)/);
   assert.match(script, /perTradeTakeProfit: numberInput\(takeProfit, "AMOUNT"\)/);
-  assert.match(script, /sessionStopLoss: runState\.sessionStopLoss/);
-  assert.match(script, /sessionTakeProfit: runState\.sessionTakeProfit/);
-  assert.match(script, /Session caps are configured in the Trade Scheme risk panel/);
-  assert.match(script, /Number\.isFinite\(event\.data\.sessionStopLoss\)/);
+  assert.match(script, /sessionStopLoss: Number\(sessionRisk\?\.getFieldValue\?\.\("STOP_LOSS"\)\)/);
+  assert.match(script, /sessionTakeProfit: Number\(sessionRisk\?\.getFieldValue\?\.\("TAKE_PROFIT"\)\)/);
+  assert.match(script, /demoAuthorized: sessionRisk\?\.getFieldValue\?\.\("DEMO_AUTHORIZED"\) === "TRUE"/);
+  assert.match(script, /createStrategyBootstrap\(STRATEGIES\)/);
+  assert.match(script, /Keep Deriv's official starter trade_definition and workspace blocks visible/);
+  assert.match(bootstrap, /TSFX_SESSION_RISK_BLOCK_V1/);
+  assert.match(bootstrap, /Session stop loss \(USD\)/);
+  assert.match(bootstrap, /Virtual Demo only/);
+  assert.match(bootstrap, /getBlocksInStatement\("INITIALIZATION"\)/);
+  assert.doesNotMatch(builder, /<section aria-label="Virtual Demo risk controls"/);
 });
 
 test("Blockly trade option currency is fixed to USD and guarded by the verified account currency", async () => {
