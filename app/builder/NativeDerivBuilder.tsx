@@ -4,6 +4,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {STRATEGIES} from "@/lib/quantum/strategies";
 
 const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
+const cleanEditorUrl=`${editorOrigin}/?native_deriv=1#bot_builder`;
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
@@ -11,7 +12,7 @@ type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|nu
 
 export default function NativeDerivBuilder() {
  const frame=useRef<HTMLIFrameElement>(null);
- const [src,setSrc]=useState(`${editorOrigin}/?native_deriv=1&tsfx_fresh=1&tsfx_new_bot=1#bot_builder`);
+ const [src,setSrc]=useState(cleanEditorUrl.replace('#bot_builder','&tsfx_fresh=1&tsfx_new_bot=1#bot_builder'));
  const [strategy,setStrategy]=useState<(typeof STRATEGIES)[number]|null>(null);
  const [status,setStatus]=useState<RunState|null>(null);
  const [busy,setBusy]=useState(false);
@@ -73,6 +74,7 @@ export default function NativeDerivBuilder() {
   const onMessage=(event:MessageEvent)=>{
    if(!trustedEditorOrigins.has(event.origin)||event.source!==frame.current?.contentWindow||event.data?.source!=='TSFX_BLOCKLY')return;
    const data=event.data;
+   const d=data;
    if(data.type==='PLAN_ERROR'){
     const planMessages:Record<string,string>={
      BLOCKLY_CURRENCY_SYNC_REQUIRED:'Syncing Blockly currency with your verified Demo account. Wait a moment, then try again.',
@@ -107,7 +109,7 @@ export default function NativeDerivBuilder() {
     try{
      const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
-      tradePlan:data.plan,
+      tradePlan:d.plan,
       expectedVersion:status?.run?.version??0,confirmVirtualDemoAutomation:data.plan?.demoAuthorized===true,
      }:{action,expectedVersion:status?.run?.version??0})});
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));

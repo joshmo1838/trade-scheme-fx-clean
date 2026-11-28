@@ -11,6 +11,7 @@ COPY lib/quantum/research.ts ./lib/quantum/research.ts
 COPY lib/quantum/strategies.ts ./lib/quantum/strategies.ts
 COPY lib/quantum/intelligence-engine.ts ./lib/quantum/intelligence-engine.ts
 COPY lib/quantum/demo-contracts.mjs ./lib/quantum/demo-contracts.mjs
+COPY lib/quantum/free-bot-digits-strategy.mjs ./lib/quantum/free-bot-digits-strategy.mjs
 COPY lib/quantum/contract-availability.mjs ./lib/quantum/contract-availability.mjs
 COPY lib/quantum/demo-ten-x-checks.mjs ./lib/quantum/demo-ten-x-checks.mjs
 COPY lib/quantum/demo-worker-safety.mjs ./lib/quantum/demo-worker-safety.mjs

@@ -982,3 +982,29 @@
   .workspaceQuickSwitchLabel { margin-left: 15px; }
   .workspaceQuickSwitchInput { margin-left: 15px; margin-right: 15px; }
 }
+
+body[data-free-blockly-shell="true"]>.marketTicker{display:none}
+.freeBlocklyShell{font-family:Arial,Helvetica,sans-serif;color:#102133}
+.freeBlocklyTopbar{grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 clamp(10px,2vw,20px);background:#fff;border-bottom:1px solid #dbe3e8;z-index:80;min-width:0}
+.freeBlocklyBrand{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:#081827;color:#fff;text-decoration:none;font-size:11px;font-weight:900;letter-spacing:-.06em}
+.freeBlocklyTopActions{display:flex;align-items:center;justify-content:flex-end;gap:clamp(6px,1.5vw,14px);min-width:0}
+.freeBlocklyTopActions .senfxBalanceButton{min-width:0;max-width:min(36vw,270px);background:#fff;border:0;padding:4px 2px;color:#13283a}
+.freeBlocklyTopActions .senfxBalanceFlag{color:#00a88f}
+.freeBlocklyTopActions .senfxBalanceText small{color:#697d88}
+.freeBlocklyTopActions .senfxBalanceText strong{font-size:clamp(12px,2.5vw,17px);color:#188f7e;white-space:nowrap}
+.freeBlocklyTopActions .senfxBalanceChevron{color:#435866}
+.freeBlocklyTopActions .workspaceQuickSwitchTrigger{min-height:34px;padding:6px 9px;font-size:11px}
+.freeBlocklyNav{grid-row:2;display:flex;align-items:center;gap:0;overflow-x:auto;white-space:nowrap;background:#061426;border-bottom:1px solid #112b45;scrollbar-width:none;z-index:70}
+.freeBlocklyNav::-webkit-scrollbar{display:none}
+.freeBlocklyNav a{display:flex;align-items:center;min-height:42px;padding:0 clamp(12px,3vw,25px);border-bottom:2px solid transparent;color:#e5f2ff;text-decoration:none;font-size:12px;font-weight:700}
+.freeBlocklyNav a[aria-current="page"],.freeBlocklyNav a:hover{border-bottom-color:#15d6ba;color:#8affec}
+.freeBlocklyFrame{grid-row:3;min-height:0;overflow:hidden}
+.freeBlocklyFrame iframe{height:100%;width:100%;border:0}
+.visuallyHidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+@media(max-width:440px){
+ .freeBlocklyTopbar{padding-inline:8px;gap:4px}
+ .freeBlocklyBrand{width:30px;height:30px;flex-basis:30px}
+ .freeBlocklyTopActions{gap:3px}
+ .freeBlocklyTopActions .workspaceQuickSwitchTrigger{min-width:30px;justify-content:center}
+ .freeBlocklyTopActions .senfxBalanceButton{max-width:190px}
+}
