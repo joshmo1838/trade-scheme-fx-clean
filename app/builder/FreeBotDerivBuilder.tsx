@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState} from "react";
 import {STRATEGIES} from "@/lib/quantum/strategies";
+import FreeBotWorkspaceTopbar from "./FreeBotWorkspaceTopbar";
 
 const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
@@ -9,7 +10,7 @@ const api='/api/deriv/demo/v4/free-bots/control';
 const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
 type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|null;run?:{desiredState:string;observedState:string;version:number;botId:string;workerConnected:boolean;lastError:string|null;restartCooldownSeconds:number}|null;code?:string};
 
-export default function NativeDerivBuilder() {
+export default function NativeDerivBuilder({connectionStatus="Not connected"}:{connectionStatus?:string}) {
  const frame=useRef<HTMLIFrameElement>(null);
  const [src,setSrc]=useState(`${editorOrigin}/?native_deriv_free=1&senfx_scope=free&tsfx_fresh=1&tsfx_new_bot=1#bot_builder`);
  const [strategy,setStrategy]=useState<(typeof STRATEGIES)[number]|null>(null);
@@ -17,7 +18,6 @@ export default function NativeDerivBuilder() {
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('Checking the selected Deriv Demo account…');
  const [demoCurrency,setDemoCurrency]=useState<"USD"|"AUD"|null>(null);
- const running=status?.run?.desiredState==='running';
 
  const refresh=useCallback(async()=>{
   try {
@@ -47,6 +47,11 @@ export default function NativeDerivBuilder() {
    setMessage('Could not verify the selected Demo account.');
   }
  },[strategy,busy,demoCurrency]);
+
+ useEffect(()=>{
+  document.body.dataset.freeBlocklyShell="true";
+  return()=>{delete document.body.dataset.freeBlocklyShell;};
+ },[]);
 
  useEffect(()=>{
   const selectedId=new URL(window.location.href).searchParams.get('strategyId');
@@ -118,21 +123,9 @@ export default function NativeDerivBuilder() {
   return()=>window.removeEventListener('message',onMessage);
  },[status,refresh,strategy,demoCurrency]);
 
- const stopRun=async()=>{
-  if(!status?.ok||!running||busy)return;
-  setBusy(true);setMessage('Sending emergency stop to the Demo control service…');
-  try{
-   const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop',expectedVersion:status.run?.version??0})});
-   const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
-   setMessage(response.ok?'Stop requested. Any submitted or uncertain contract still needs reconciliation.':String(result.code||'Stop not confirmed.'));
-   await refresh();
-  }catch{setMessage('Could not confirm stop. Refresh status and reconcile any open contract before retrying.');}
-  finally{setBusy(false);}
- };
-
- const activeRun=status?.run?.desiredState==='running';
- return <main style={{position:'fixed',inset:'44px 0 0',width:'100vw',height:'calc(100dvh - 44px)',overflow:'hidden',background:'#fff',display:'grid',gridTemplateRows:'48px minmax(0,1fr)'}}>
-  <header style={{display:'flex',alignItems:'center',gap:'clamp(6px,2vw,16px)',padding:'0 10px',background:'#081525',color:'#eaf2ff',borderBottom:'1px solid #263b54',fontFamily:'system-ui,sans-serif',zIndex:20}}><a href="/dashboard" style={{color:'#8deaff',textDecoration:'none',fontSize:13,fontWeight:700,whiteSpace:'nowrap'}}>← Workspace</a><strong style={{minWidth:0,maxWidth:'calc(100vw - 210px)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:13}}>{strategy?strategy.name+' · Deriv DBot':'New Deriv Bot · Official Blockly'}</strong><span role="status" aria-live="polite" style={{marginLeft:'auto',fontSize:12}}>{message}</span><button type="button" disabled={!activeRun||busy} onClick={()=>void stopRun()} style={{minHeight:36,padding:'6px 10px',border:'1px solid #fb7185',borderRadius:8,background:activeRun?'#7f1d1d':'#334155',color:'#fff',fontWeight:700,fontSize:12,touchAction:'manipulation'}}>Emergency Stop</button></header>
-  <div style={{minHeight:0,position:'relative'}}><iframe ref={frame} title={strategy?strategy.name+' Deriv DBot workspace':'New Deriv bot workspace'} src={src} sandbox="allow-scripts allow-downloads allow-same-origin" referrerPolicy="no-referrer" style={{display:'block',width:'100%',height:'100%',minHeight:0,border:0,background:'#fff'}}/></div>
+ return <main className="freeBlocklyShell" style={{position:'fixed',inset:0,width:'100vw',height:'100dvh',overflow:'hidden',background:'#fff',display:'grid',gridTemplateRows:'54px 42px minmax(0,1fr)'}}>
+  <FreeBotWorkspaceTopbar connectionStatus={connectionStatus} />
+  <div className="freeBlocklyFrame" style={{minHeight:0,position:'relative'}}><iframe ref={frame} title={strategy?strategy.name+' Deriv DBot workspace':'New Deriv bot workspace'} src={src} sandbox="allow-scripts allow-downloads allow-same-origin" referrerPolicy="no-referrer" style={{display:'block',width:'100%',height:'100%',minHeight:0,border:0,background:'#fff'}}/></div>
+  <span role="status" aria-live="polite" className="visuallyHidden">{message}</span>
  </main>;
 }

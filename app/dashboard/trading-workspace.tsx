@@ -42,7 +42,7 @@ function accountAmount(account: DerivAccount): string {
 }
 
 /** Account data comes only from authenticated server endpoints, never a fabricated balance. */
-function DerivBalanceMenu({ connectionStatus }: { connectionStatus: string }) {
+export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: string }) {
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [opened, setOpened] = useState(false);
