@@ -247,7 +247,7 @@ const safetyShim = `<script>
       ["multiplier", "multipliers"].includes(String(plan.tradeType || "").toLowerCase()) &&
       String(plan.contractType || "").toLowerCase() === "both" &&
       Boolean(runState.currency) && plan.currency === runState.currency &&
-      ["USD", "AUD"].includes(String(plan.currency || "")) &&
+      String(plan.currency || "") === "USD" &&
       Number.isSafeInteger(plan.multiplier) && plan.multiplier > 0 &&
       Number.isFinite(plan.stake) && plan.stake > 0 &&
       Number.isFinite(plan.perTradeStopLoss) && plan.perTradeStopLoss > 0 && plan.perTradeStopLoss <= 1000 &&
@@ -308,7 +308,7 @@ const safetyShim = `<script>
       postToParent("PLAN_ERROR", { code: "BLOCKLY_CURRENCY_SYNC_REQUIRED" });
       return;
     }
-    if (!["USD", "AUD"].includes(plan.currency)) {
+    if (plan.currency !== "USD") {
       postToParent("PLAN_ERROR", { code: "UNSUPPORTED_BLOCKLY_CURRENCY" });
       return;
     }
@@ -329,7 +329,7 @@ const safetyShim = `<script>
     runState = {
       canRun: event.data.canRun === true,
       running: event.data.running === true,
-      currency: ["USD", "AUD"].includes(event.data.currency) ? event.data.currency : null,
+      currency: event.data.currency === "USD" ? "USD" : null,
       message: String(event.data.message || ""),
     };
     apply();
@@ -365,7 +365,6 @@ const safetyShim = `<script>
     }
   };
   const syncStakeCurrency = () => {
-    if (!["USD", "AUD"].includes(runState.currency)) return;
     const workspace = window.Blockly?.derivWorkspace;
     const optionBlocks = workspace?.getAllBlocks?.(false)?.filter(block => block.type === "trade_definition_multiplier") || [];
     for (const options of optionBlocks) {
