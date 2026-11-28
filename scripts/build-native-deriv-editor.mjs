@@ -200,7 +200,7 @@ const safetyShim = `<script>
     style.textContent = "@media(max-width:768px){.bot{--bot-content-height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px));--tab-content-height-mobile:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}.main{height:calc(var(--tsfx-mobile-vh,100dvh) - 60px)}.bot-builder{height:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}#scratch_div{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px))!important}.bot-builder .injectionDiv{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 164px))!important}}";
     (document.head || document.documentElement).appendChild(style);
   }
-  let runState = { canRun: false, running: false, currency: null, message: "Checking the Trade Scheme FX Demo connection…" };
+  let runState = { canRun: false, running: false, currency: null, sessionStopLoss: null, sessionTakeProfit: null, message: "Checking the selected Trade Scheme FX Demo account…" };
   const postToParent = (type, payload = {}) => {
     if (!window.parent || window.parent === window) return;
     window.parent.postMessage({ source: "TSFX_BLOCKLY", type, ...payload }, "*");
@@ -233,8 +233,10 @@ const safetyShim = `<script>
       stake: numberInput(options, "AMOUNT"),
       perTradeStopLoss: numberInput(stopLoss, "AMOUNT"),
       perTradeTakeProfit: numberInput(takeProfit, "AMOUNT"),
-      sessionStopLoss: numberInput(stopLoss, "AMOUNT"),
-      sessionTakeProfit: numberInput(takeProfit, "AMOUNT"),
+      // Session caps are configured in the Trade Scheme risk panel. Keep them
+      // separate from Deriv's per-contract Multiplier stop loss and take profit.
+      sessionStopLoss: runState.sessionStopLoss,
+      sessionTakeProfit: runState.sessionTakeProfit,
     };
   };
   const isSupportedPlan = () => {
@@ -247,8 +249,20 @@ const safetyShim = `<script>
       ["USD", "AUD"].includes(String(plan.currency || "")) &&
       Number.isSafeInteger(plan.multiplier) && plan.multiplier > 0 &&
       Number.isFinite(plan.stake) && plan.stake > 0 &&
+      Number.isFinite(plan.perTradeStopLoss) && plan.perTradeStopLoss > 0 && plan.perTradeStopLoss <= 1000 &&
+      Number.isFinite(plan.perTradeTakeProfit) && plan.perTradeTakeProfit > 0 && plan.perTradeTakeProfit <= 1000 &&
       Number.isFinite(plan.sessionStopLoss) && plan.sessionStopLoss >= plan.stake &&
-      Number.isFinite(plan.sessionTakeProfit) && plan.sessionTakeProfit > 0;
+      plan.sessionStopLoss <= 1000 &&
+      Number.isFinite(plan.sessionTakeProfit) && plan.sessionTakeProfit > 0 && plan.sessionTakeProfit <= 1000;
+  };
+  const invalidPlanCode = plan => {
+    if (!Number.isFinite(plan.stake) || plan.stake <= 0) return "BLOCKLY_STAKE_REQUIRED";
+    if (!Number.isFinite(plan.perTradeStopLoss) || plan.perTradeStopLoss <= 0 || plan.perTradeStopLoss > 1000) return "BLOCKLY_PER_TRADE_STOP_LOSS_REQUIRED";
+    if (!Number.isFinite(plan.perTradeTakeProfit) || plan.perTradeTakeProfit <= 0 || plan.perTradeTakeProfit > 1000) return "BLOCKLY_PER_TRADE_TAKE_PROFIT_REQUIRED";
+    if (!Number.isFinite(plan.sessionStopLoss) || plan.sessionStopLoss <= 0 || plan.sessionStopLoss > 1000) return "BLOCKLY_SESSION_STOP_LOSS_REQUIRED";
+    if (plan.sessionStopLoss < plan.stake) return "SESSION_STOP_LOSS_BELOW_STAKE";
+    if (!Number.isFinite(plan.sessionTakeProfit) || plan.sessionTakeProfit <= 0 || plan.sessionTakeProfit > 1000) return "BLOCKLY_SESSION_TAKE_PROFIT_REQUIRED";
+    return "BLOCKLY_SETTINGS_NOT_READY";
   };
   let lastRunActivationAt = 0;
   const handleRun = event => {
@@ -282,7 +296,7 @@ const safetyShim = `<script>
       const pendingPlan = currentPlan();
       const code = runState.currency && pendingPlan.currency !== runState.currency
         ? "BLOCKLY_CURRENCY_SYNC_REQUIRED"
-        : "BLOCKLY_SETTINGS_NOT_READY";
+        : invalidPlanCode(pendingPlan);
       postToParent("PLAN_ERROR", { code });
       return;
     }
@@ -313,6 +327,8 @@ const safetyShim = `<script>
       canRun: event.data.canRun === true,
       running: event.data.running === true,
       currency: ["USD", "AUD"].includes(event.data.currency) ? event.data.currency : null,
+      sessionStopLoss: Number.isFinite(event.data.sessionStopLoss) ? event.data.sessionStopLoss : null,
+      sessionTakeProfit: Number.isFinite(event.data.sessionTakeProfit) ? event.data.sessionTakeProfit : null,
       message: String(event.data.message || ""),
     };
     apply();
@@ -375,11 +391,11 @@ const safetyShim = `<script>
       const supportedPlan = isSupportedPlan();
       const emptyWorkspace = !(window.Blockly?.derivWorkspace?.getAllBlocks?.(false)?.length);
       const parityWorkspace = strategyId === "regent-parity";
-      const runTitle = parityWorkspace ? (runState.message || "Digits Even/Odd Demo execution is not enabled for this workspace.") : emptyWorkspace ? "Add Blockly blocks before running this bot." : supportedPlan ? (runState.message || "Run the selected Trade Scheme FX strategy with the settings in these Blockly blocks. Virtual Demo only.") : "Preparing the selected bot's strategy and Multiplier trade blocks.";
+      const runTitle = parityWorkspace ? (runState.message || "Digits Even/Odd Demo execution is not enabled for this workspace.") : emptyWorkspace ? "Add Blockly blocks before running this bot." : supportedPlan ? (runState.message || "Run the mapped Trade Scheme FX strategy with supported Blockly trade settings. Virtual Demo only.") : strategyId ? invalidPlanCode(currentPlan()) : "Choose a current strategy before running.";
       const canUseRunButton = Boolean(strategyId) && (runState.running || (runState.canRun && supportedPlan));
       run.disabled = !canUseRunButton;
       if (run.getAttribute("aria-label") !== runLabel) run.setAttribute("aria-label", runLabel);
-      const accessibleTitle = strategyId ? runTitle : "Open a current bot from Trade Scheme FX to connect its strategy to Blockly.";
+      const accessibleTitle = strategyId ? runTitle : "Open a current Trade Scheme FX bot to load its supported strategy in Blockly.";
       if (run.title !== accessibleTitle) run.title = accessibleTitle;
       const text = run.querySelector("span");
       const label = !strategyId ? "Choose a bot" : runState.running ? "Stop Demo" : parityWorkspace ? "Demo unavailable" : emptyWorkspace ? "Add blocks" : runState.canRun ? (supportedPlan ? "Run Demo" : "Preparing Blocks") : "Demo unavailable";

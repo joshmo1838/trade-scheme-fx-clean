@@ -12,7 +12,7 @@ test("builder route mounts the pinned official Blockly bundle in a sandbox", asy
   ]);
   assert.match(page, /NativeDerivBuilder/);
   assert.match(component, /trade-scheme-fx-clean\.vercel\.app/);
-  assert.match(component, /native_deriv=1#bot_builder/);
+  assert.match(component, /native_deriv=1&tsfx_fresh=1&tsfx_new_bot=1#bot_builder/);
   assert.match(component, /senfx_strategy=/);
   assert.match(component, /sandbox="allow-scripts allow-downloads allow-same-origin"/);
   assert.match(registry, /da24196175b5a11088d8b982dd4abe83a13a198c/);
@@ -23,13 +23,13 @@ test("selected bot workspace uses Blockly Run as its Demo control", async () => 
   assert.match(builder, /inset:'44px 0 0'/);
   assert.match(builder, /height:'calc\(100dvh - 44px\)'/);
   assert.match(builder, /event\.source!==frame\.current\?\.contentWindow/);
-  assert.match(builder, /tradePlan:\{\.\.\.d\.plan,strategyId:strategy\?\.id\}/);
+  assert.match(builder, /tradePlan:\{\.\.\.data\.plan,sessionStopLoss:Number\(sessionStopLoss\),sessionTakeProfit:Number\(sessionTakeProfit\)\}/);
   assert.match(builder, /type:'RUN_STATE'/);
-  assert.match(builder, /confirmVirtualDemoAutomation:true/);
-  assert.match(builder, /canRun:r\.ok&&!!strategy\?\.id/);
-  assert.match(builder, /Another bot is already running/);
+  assert.match(builder, /confirmVirtualDemoAutomation:approved/);
+  assert.match(builder, /canRun:response\.ok&&!!strategy\?\.id/);
+  assert.match(builder, /Another bot is running/);
   assert.match(builder, /trustedEditorOrigins\.has\(event\.origin\)/);
-  assert.match(builder, /postMessage\(\{source:'TSFX_TRADE_SCHEME_PARENT'/);
+  assert.match(builder, /postMessage\(\{\s*source:'TSFX_TRADE_SCHEME_PARENT'/);
   assert.match(builder, /Submitting Blockly Demo run/);
   const controlRoute = await read("../app/api/deriv/demo/v4/bots/control/route.ts");
   assert.match(controlRoute, /\[quantum-demo-control\] command received/);
@@ -39,6 +39,10 @@ test("selected bot workspace uses Blockly Run as its Demo control", async () => 
   assert.match(controlRoute, /DEMO_BALANCE_BELOW_SESSION_LIMITS/);
   assert.match(builder, /Blockly currency does not match your selected Deriv Demo account/);
   assert.match(builder, /Your Demo balance is below the stake or a session limit/);
+  assert.match(builder, /Session stop loss \(USD\)/);
+  assert.match(builder, /Session take profit \(USD\)/);
+  assert.match(builder, /Authorize virtual Demo only/);
+  assert.match(builder, /Emergency Stop/);
 });
 
 test("premium workspace sends bot starts through its selected Blockly workspace", async () => {
@@ -134,9 +138,9 @@ test("verified Demo currency is reflected in the Blockly stake block", async () 
   assert.match(route, /includeDemoCurrency/);
   assert.match(route, /demoCurrency/);
   assert.match(builder, /includeDemoCurrency=1/);
-  assert.match(builder, /currency:demoCurrency/);
-  assert.match(script, /syncVerifiedCurrency/);
-  assert.match(script, /field\.setValue\(runState\.currency\)/);
+  assert.match(builder, /type:'RUN_STATE',currency,/);
+  assert.match(script, /syncStakeCurrency/);
+  assert.match(script, /field\.setValue\("USD"\)/);
 });
 
 test("selected bot restores a supported Multiplier Blockly plan before enabling Run", async () => {
@@ -149,7 +153,7 @@ test("selected bot restores a supported Multiplier Blockly plan before enabling 
   assert.match(bootstrap, /trade_definition_multiplier/);
   assert.match(bootstrap, /preservedStake/);
   assert.match(bootstrap, /strategy\.id/);
-  assert.match(builder, /d\.plan\?\.strategyId!==strategy\.id/);
+  assert.match(builder, /data\.plan\?\.strategyId!==strategy\.id/);
   assert.match(editor, /isSupportedPlan/);
   assert.match(editor, /Preparing Blocks/);
 });
@@ -162,8 +166,18 @@ test("Blockly Run UI calculates supported plan before using it", async () => {
   assert.ok(applyStart >= 0 && runStart > applyStart && runEnd > runStart);
   const runUi = script.slice(runStart, runEnd);
   const supportedPlanAt = runUi.indexOf("const supportedPlan = isSupportedPlan();");
-  const runTitleAt = runUi.indexOf("const runTitle = supportedPlan ?");
+  const runTitleAt = runUi.indexOf("const runTitle =");
   assert.ok(supportedPlanAt >= 0 && runTitleAt > supportedPlanAt);
+});
+
+test("Blockly session caps stay separate from the official per-contract Multiplier limits", async () => {
+  const script = await read("../scripts/build-native-deriv-editor.mjs");
+  assert.match(script, /perTradeStopLoss: numberInput\(stopLoss, "AMOUNT"\)/);
+  assert.match(script, /perTradeTakeProfit: numberInput\(takeProfit, "AMOUNT"\)/);
+  assert.match(script, /sessionStopLoss: runState\.sessionStopLoss/);
+  assert.match(script, /sessionTakeProfit: runState\.sessionTakeProfit/);
+  assert.match(script, /Session caps are configured in the Trade Scheme risk panel/);
+  assert.match(script, /Number\.isFinite\(event\.data\.sessionStopLoss\)/);
 });
 
 test("Blockly trade option currency is fixed to USD and guarded by the verified account currency", async () => {
@@ -175,17 +189,17 @@ test("Blockly trade option currency is fixed to USD and guarded by the verified 
   assert.match(script, /if \(field && field\.getValue\?\.\(\) !== "USD"\) field\.setValue\("USD"\)/);
   assert.match(script, /plan\.currency === runState\.currency/);
   assert.match(script, /BLOCKLY_CURRENCY_SYNC_REQUIRED/);
-  assert.match(builder, /d\.plan\?\.currency!==demoCurrency/);
-  assert.match(builder, /verifiedCurrency==='USD'&&d\.controlsEnabled/);
+  assert.match(builder, /data\.plan\?\.currency!==demoCurrency/);
+  assert.match(builder, /currency==='USD'&&data\.controlsEnabled/);
   assert.match(builder, /This Blockly bot uses USD, but the selected Demo account is/);
 });
 
 test("Blockly Run stays disabled until a verified Demo currency is available", async () => {
   const component = await read("../app/builder/NativeDerivBuilder.tsx");
-  assert.match(component, /verifiedCurrency==='USD'&&d\.controlsEnabled/);
+  assert.match(component, /currency==='USD'&&data\.controlsEnabled/);
   assert.match(component, /serverCurrency\|\|demoCurrency/);
   assert.match(component, /if\(serverCurrency\)setDemoCurrency\(serverCurrency\)/);
-  assert.match(component, /Connect a verified Deriv Demo account to sync its currency/);
+  assert.match(component, /Select a verified Deriv Demo account to load its currency/);
 });
 
 test("Deriv Demo context repairs account type from the verified Deriv account list", async () => {
