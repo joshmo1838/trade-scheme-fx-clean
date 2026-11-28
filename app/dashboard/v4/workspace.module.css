@@ -99,3 +99,19 @@
 
 .premiumLayout{grid-template-columns:minmax(0,1fr)}
 .premiumLayout .side{display:none}
+
+/* Video-matched bot cards: premium gold, free/quick teal, with the existing animated workspace feel. */
+.quantumBotGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.quantumBotCard{display:flex;flex-direction:column;min-height:156px;padding:14px;border:1px solid #e4bd55;border-radius:12px;background:linear-gradient(160deg,#fffdf4,#fff9e9 75%);color:#172033;box-shadow:0 5px 16px #07132216;animation:botArrival .45s ease-out;transition:transform .22s,border-color .22s,box-shadow .22s}
+.quantumBotCard[data-tier="free-bot"],.quantumBotCard[data-tier="quick-bot"]{border-color:#b7d5dc;background:linear-gradient(160deg,#fff,#f7fbfc 75%)}
+.quantumBotCard:hover{transform:translateY(-3px);border-color:var(--bot-accent);box-shadow:0 8px 24px color-mix(in srgb,var(--bot-accent) 24%,transparent)}
+.quantumBotTier{align-self:flex-end;padding:4px 8px;border-radius:999px;background:#f5c332;color:#5f4700!important;font-size:10px!important;font-weight:800;letter-spacing:.08em}
+.quantumBotCard[data-tier="free-bot"] .quantumBotTier,.quantumBotCard[data-tier="quick-bot"] .quantumBotTier{background:#dff9f8;color:#087886!important}
+.quantumBotCard h3{margin:2px 0 4px;color:#172033;font-size:16px}
+.quantumBotCard p{flex:1;min-height:48px;margin:4px 0 14px;color:#586579;font-size:12px;line-height:1.5}
+.quantumBotLoad{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #dca900;border-radius:9px;background:linear-gradient(100deg,#e4a900,#f3c42b);color:#1d1805;font-size:11px;font-weight:900;text-decoration:none;box-shadow:0 2px 8px #c38c1e25;transition:filter .18s,box-shadow .18s,transform .18s}
+.quantumBotCard[data-tier="free-bot"] .quantumBotLoad,.quantumBotCard[data-tier="quick-bot"] .quantumBotLoad{border-color:#10b9b7;background:linear-gradient(100deg,#0d294a,#0dbcb6);color:#fff}
+.quantumBotLoad:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 0 18px color-mix(in srgb,var(--bot-accent) 35%,transparent)}
+@media(max-width:850px){.quantumBotGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.quantumBotGrid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.quantumBotCard,.quantumBotLoad{animation:none;transition:none}}

@@ -16,9 +16,9 @@
     <comment pinned="false" h="96" w="340">Recreated from the visible Trade Scheme video settings. The video does not show the complete custom Analysis Logic, Virtual Hook, purchase, or session-stop implementation. Do not run until those conditions are supplied and reviewed.</comment>
     <statement name="TRADE_OPTIONS">
       <block type="trade_definition_market" id="tsfx_market" deletable="false" movable="false">
-        <field name="MARKET_LIST">volidx</field>
+        <field name="MARKET_LIST">synthetic_index</field>
         <field name="SUBMARKET_LIST">random_index</field>
-        <field name="SYMBOL_LIST">R_25</field>
+        <field name="SYMBOL_LIST">1HZ25V</field>
         <next>
           <block type="trade_definition_tradetype" id="tsfx_trade_type" deletable="false" movable="false">
             <field name="TRADETYPECAT_LIST">digits</field>
@@ -51,7 +51,7 @@
     <statement name="INITIALIZATION">
       <block type="variables_set" id="tsfx_init_stake">
         <field name="VAR" id="tsfx_stake" variabletype="">Stake</field>
-        <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_stake"><field name="NUM">400</field></shadow></value>
+        <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_stake"><field name="NUM">0.5</field></shadow></value>
         <next>
           <block type="variables_set" id="tsfx_init_martingale">
             <field name="VAR" id="tsfx_martingale" variabletype="">Martingale</field>
@@ -59,11 +59,11 @@
             <next>
               <block type="variables_set" id="tsfx_init_take_profit">
                 <field name="VAR" id="tsfx_take_profit" variabletype="">Take Profit</field>
-                <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_take_profit"><field name="NUM">700</field></shadow></value>
+                <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_take_profit"><field name="NUM">10</field></shadow></value>
                 <next>
                   <block type="variables_set" id="tsfx_init_stop_loss">
                     <field name="VAR" id="tsfx_stop_loss" variabletype="">Stop Loss</field>
-                    <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_stop_loss"><field name="NUM">10000</field></shadow></value>
+                    <value name="VALUE"><shadow type="math_number_positive" id="tsfx_num_stop_loss"><field name="NUM">50</field></shadow></value>
                     <next>
                       <block type="variables_set" id="tsfx_init_runs">
                         <field name="VAR" id="tsfx_runs" variabletype="">Runs</field>

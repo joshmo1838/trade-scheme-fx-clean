@@ -18,6 +18,17 @@ export default function NativeDerivBuilder() {
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('Checking the selected Deriv Demo account…');
  const [demoCurrency,setDemoCurrency]=useState<"USD"|"AUD"|null>(null);
+
+ useEffect(()=>{
+  const strategyId=new URLSearchParams(window.location.search).get('senfx_strategy');
+  const selected=STRATEGIES.find(item=>item.id===strategyId)||null;
+  setStrategy(selected);
+ },[]);
+
+ useEffect(()=>{
+  const base=cleanEditorUrl.replace('#bot_builder','&tsfx_new_bot=1#bot_builder');
+  setSrc(strategy?base.replace('#bot_builder','&senfx_strategy='+encodeURIComponent(strategy.id)+'#bot_builder'):base);
+ },[strategy]);
  const running=status?.run?.desiredState==='running';
 
  const refresh=useCallback(async()=>{
