@@ -4,7 +4,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {STRATEGIES} from "@/lib/quantum/strategies";
 
 const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
-const cleanEditorUrl=`${editorOrigin}/?native_deriv=1#bot_builder`;
+const cleanEditorUrl=`${editorOrigin}/?native_deriv=1&tsfx_video_workspace=1#bot_builder`;
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
@@ -12,7 +12,7 @@ type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|nu
 
 export default function NativeDerivBuilder() {
  const frame=useRef<HTMLIFrameElement>(null);
- const [src,setSrc]=useState(cleanEditorUrl.replace('#bot_builder','&tsfx_fresh=1&tsfx_new_bot=1#bot_builder'));
+ const [src,setSrc]=useState(cleanEditorUrl.replace('#bot_builder','&tsfx_new_bot=1#bot_builder'));
  const [strategy,setStrategy]=useState<(typeof STRATEGIES)[number]|null>(null);
  const [status,setStatus]=useState<RunState|null>(null);
  const [busy,setBusy]=useState(false);
@@ -34,7 +34,7 @@ export default function NativeDerivBuilder() {
    const note=parityWorkspace
     ?'Deriv Digits Even/Odd blocks are available for building; Demo execution is not enabled for Digits.'
     :!response.ok?(data.code||'Demo unavailable')
-    :!strategy?'New clean Deriv workspace. Add blocks from the menu to build your bot.'
+    :!strategy?'Video-matched Deriv Blockly parameters loaded in USD. Add to or edit this workspace.'
     :!data.controlsEnabled?'Demo execution is not enabled on the server.'
     :!currency?'Select a verified Deriv Demo account to load its currency.'
     :currency!=='USD'?`This Blockly bot uses USD, but the selected Demo account is ${currency}. Select a USD Demo account.`
@@ -133,7 +133,7 @@ export default function NativeDerivBuilder() {
 
  const activeRun=status?.run?.desiredState==='running';
  return <main style={{position:'fixed',inset:'44px 0 0',width:'100vw',height:'calc(100dvh - 44px)',overflow:'hidden',background:'#fff',display:'grid',gridTemplateRows:'48px minmax(0,1fr)'}}>
-  <header style={{display:'flex',alignItems:'center',gap:'clamp(6px,2vw,16px)',padding:'0 10px',background:'#081525',color:'#eaf2ff',borderBottom:'1px solid #263b54',fontFamily:'system-ui,sans-serif',zIndex:20}}><a href="/dashboard" style={{color:'#8deaff',textDecoration:'none',fontSize:13,fontWeight:700,whiteSpace:'nowrap'}}>← Workspace</a><strong style={{minWidth:0,maxWidth:'calc(100vw - 210px)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:13}}>{strategy?strategy.name+' · Deriv DBot':'New Deriv Bot · Official Blockly'}</strong><span role="status" aria-live="polite" style={{marginLeft:'auto',fontSize:12}}>{message}</span><button type="button" disabled={!activeRun||busy} onClick={()=>void stopRun()} style={{minHeight:36,padding:'6px 10px',border:'1px solid #fb7185',borderRadius:8,background:activeRun?'#7f1d1d':'#334155',color:'#fff',fontWeight:700,fontSize:12,touchAction:'manipulation'}}>Emergency Stop</button></header>
-  <div style={{minHeight:0,position:'relative'}}><iframe ref={frame} title={strategy?strategy.name+' Deriv DBot workspace':'New Deriv bot workspace'} src={src} sandbox="allow-scripts allow-downloads allow-same-origin" referrerPolicy="no-referrer" style={{display:'block',width:'100%',height:'100%',minHeight:0,border:0,background:'#fff'}}/></div>
+  <header style={{display:'flex',alignItems:'center',gap:'clamp(6px,2vw,16px)',padding:'0 10px',background:'#081525',color:'#eaf2ff',borderBottom:'1px solid #263b54',fontFamily:'system-ui,sans-serif',zIndex:20}}><a href="/dashboard" style={{color:'#8deaff',textDecoration:'none',fontSize:13,fontWeight:700,whiteSpace:'nowrap'}}>← Workspace</a><strong style={{minWidth:0,maxWidth:'calc(100vw - 210px)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:13}}>{strategy?strategy.name+' · Deriv DBot':'Deriv DBot · Video Template'}</strong><span role="status" aria-live="polite" style={{marginLeft:'auto',fontSize:12}}>{message}</span><button type="button" disabled={!activeRun||busy} onClick={()=>void stopRun()} style={{minHeight:36,padding:'6px 10px',border:'1px solid #fb7185',borderRadius:8,background:activeRun?'#7f1d1d':'#334155',color:'#fff',fontWeight:700,fontSize:12,touchAction:'manipulation'}}>Emergency Stop</button></header>
+  <div style={{minHeight:0,position:'relative'}}><iframe ref={frame} title={strategy?strategy.name+' Deriv DBot workspace':'Deriv DBot video template workspace'} src={src} sandbox="allow-scripts allow-downloads allow-same-origin" referrerPolicy="no-referrer" style={{display:'block',width:'100%',height:'100%',minHeight:0,border:0,background:'#fff'}}/></div>
  </main>;
 }
