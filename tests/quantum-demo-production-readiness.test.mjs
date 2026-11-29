@@ -60,6 +60,7 @@ test('worker, route and database migration bind Demo account, version, bot, stak
   assert.match(worker,/isWithinEntryWindow\(candidate\.tickEpoch/);
   assert.match(worker,/Highest 300-tick entry rate selected/);
   assert.match(worker,/signalForRun\(row, history, index\)/);
+  assert.match(worker,/freeBotRiseFallSignal\(history\)/);
   assert.match(worker,/freeBotDigitsSignal\(history, row\.trade_plan\)/);
   assert.match(worker,/const market = row\.market_symbol/);
   assert.match(worker,/contract_type: candidate\.contract\.contract_type, multiplier: candidate\.contract\.multiplier/);
