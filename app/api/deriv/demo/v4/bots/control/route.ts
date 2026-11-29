@@ -132,7 +132,7 @@ export async function POST(request:NextRequest){
       for(const item of matches){
        const reply=await session.request<any>('proposal_open_contract',{proposal_open_contract:1,contract_id:item.contract_id},10000);
        const contract=reply?.proposal_open_contract,buyPrice=Number(contract?.buy_price);
-       if(String(contract?.contract_id)!==String(item.contract_id)||(/^\\d+$/.test(String(order.account_id))&&String(contract?.account_id)!==String(order.account_id))||
+       if(String(contract?.contract_id)!==String(item.contract_id)||(/^[0-9]+$/.test(String(order.account_id))&&String(contract?.account_id)!==String(order.account_id))||
         contract?.underlying_symbol!==order.market_symbol||contract?.contract_type!==order.contract_type||
         contract?.currency!==(order.currency||'USD')||String(contract?.transaction_ids?.buy)!==String(item.transaction_id)||
         !Number.isFinite(buyPrice)||buyPrice<=0||buyPrice>Number(order.stake)||
@@ -145,7 +145,7 @@ export async function POST(request:NextRequest){
      if(candidates.length!==1)continue;
      const purchase=candidates[0],contract=purchase.contract;
      const identityMatches=String(contract?.contract_id)===purchase.contractId&&
-      (!/^\\d+$/.test(String(order.account_id))||String(contract?.account_id)===String(order.account_id))&&contract?.underlying_symbol===order.market_symbol&&
+      (!/^[0-9]+$/.test(String(order.account_id))||String(contract?.account_id)===String(order.account_id))&&contract?.underlying_symbol===order.market_symbol&&
       contract?.contract_type===order.contract_type&&contract?.currency===(order.currency||'USD')&&
       String(contract?.transaction_ids?.buy)===purchase.buyTransactionId&&
       Number.isFinite(purchase.buyPrice)&&purchase.buyPrice>0&&purchase.buyPrice<=Number(order.stake);
