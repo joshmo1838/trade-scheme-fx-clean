@@ -320,7 +320,7 @@ async function executeCandidate(row, candidate, signal) {
     }
     const availability = await trading.request('contracts_for', { contracts_for: market });
     const originalDuration = Number(candidate.contract.duration ?? 1);
-    const contractResolution = resolveContractAvailability(availability?.contracts_for?.available, candidate.contract, row.market_category, { allowMinimumTickDuration: pilotResearchMode && !isExplicitBlocklyPlan });
+    const contractResolution = resolveContractAvailability(availability?.contracts_for?.available, candidate.contract, row.market_category, { allowMinimumTickDuration: !isExplicitBlocklyPlan });
     if (contractResolution.reason) { await recordProblem(contractResolution.reason); log('Skipped unsupported contract', contractResolution.reason); return; }
     candidate = { ...candidate, contract: contractResolution.contract };
     if (Number(candidate.contract.duration) !== originalDuration) log('Using shortest Deriv-supported tick duration', String(candidate.contract.duration) + ' ticks');
