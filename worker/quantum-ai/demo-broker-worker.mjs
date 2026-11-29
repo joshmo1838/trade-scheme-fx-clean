@@ -8,6 +8,7 @@ import { contractAvailabilityReason } from '../../lib/quantum/contract-availabil
 import { demoExecutionReadiness, demoQuoteExpectedValue } from '../../lib/quantum/demo-execution-eligibility.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
 import { isVerifiedDemoAccount, isFreshPublicTick, validBrokerProposal, verifiedBuyResponse, verifiedFinalContract, safeToPurchase } from '../../lib/quantum/demo-worker-safety.mjs';
+import { isWithinEntryWindow, mergeTickWindow, QUANTUM_DEMO_HISTORY_SIZE, ticksFromHistoryMessage } from './tick-window.mjs';
 
 const FLAGS = ['DERIV_DEMO_TRADING_ENABLED','DERIV_DEMO_BROKER_BUY_ENABLED','SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED'];
 if (!FLAGS.every(name => process.env[name] === 'true')) {
@@ -25,7 +26,7 @@ const db = createClient(URL, KEY, { auth: { persistSession: false, autoRefreshTo
 const API = 'https://api.derivws.com';
 const PUBLIC_WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
 const WORKER_ID = 'quantum_' + randomUUID().replaceAll('-', '');
-const HISTORY_SIZE = 300;
+const HISTORY_SIZE = QUANTUM_DEMO_HISTORY_SIZE;
 const BLOCKLY_INITIAL_TICKS = 2;
 const POLL_MS = 3000;
 const SETTLE_MAX_MS = 8 * 60_000;
@@ -117,6 +118,13 @@ async function recordNoEntry(code) {
   lastNoEntryCode = code; lastNoEntryAt = now;
   await recordProblem('No entry: ' + code);
   log('No entry', code);
+}
+async function cancelUnattemptedReservation(orderId) {
+  const { data, error } = await db.from('quantum_demo_bot_orders')
+    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+    .eq('id', orderId).eq('status', 'reserved').is('buy_requested_at', null)
+    .select('id').maybeSingle();
+  if (error || !data?.id) throw Error('Stale Demo reservation could not be safely released.');
 }
 async function blocklyRiskStake(row) {
   if (!row.trade_plan || row.trade_plan.contractFamily !== 'OPTIONS') return { allowed: true, stake: Number(row.stake) };
@@ -259,7 +267,7 @@ async function executeCandidate(row, candidate, signal) {
   try {
     const latest = await readControl();
     if (!latest || latest.mode !== 'running' || latest.control_version !== row.control_version || latest.bot_id !== candidate.botId || latest.account_id !== row.account_id || !await acquireLease(row)) throw Error('Run stopped or worker lease changed before quote.');
-    if (Date.now() - Number(candidate.tickEpoch) * 1000 > 10_000) throw Error('Signal tick became stale before quote.');
+    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
     const currency = row.currency || 'USD';
     const market = row.market_symbol || 'R_100';
     const risk = await blocklyRiskStake(row);
@@ -300,6 +308,7 @@ async function executeCandidate(row, candidate, signal) {
         limit_order: { stop_loss: Number(row.per_trade_stop_loss), take_profit: Number(row.per_trade_take_profit) } } : candidate.contract) };
     const quoteReply = await trading.request('proposal', proposalRequest, QUOTE_LIFETIME_MS);
     const quoteAt = Date.now(); const quote = quoteReply?.proposal;
+    if (!isWithinEntryWindow(candidate.tickEpoch, quoteAt)) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
     const quoteIdentity = { market, currency, contractType: candidate.contract.contract_type,
       ...(candidate.contract.multiplier !== undefined ? { multiplier: candidate.contract.multiplier, stopLoss: Number(row.per_trade_stop_loss), takeProfit: Number(row.per_trade_take_profit) } : {}) };
     if (!validBrokerProposal(quote, stake, quoteIdentity)) { await recordProblem('Deriv quote failed price or selected contract identity checks.'); return; }
@@ -322,13 +331,16 @@ async function executeCandidate(row, candidate, signal) {
     if (!currentControl || currentControl.mode !== 'running' || currentControl.control_version !== row.control_version || !await acquireLease(row)) throw Error('Stop or lease change before reservation.');
     const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: isExplicitBlocklyPlan ? (Number(risk.consecutiveLosses || 0) > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(plan.recoveryDigits)) : BLOCKLY_INITIAL_TICKS) : HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, unresolvedCount: await unresolvedCount(), previousBuyAt: lastBuyAt, minCooldownMs: isExplicitBlocklyPlan ? BUY_COOLDOWN_MS : undefined, requireRecoveryGate: !isExplicitBlocklyPlan });
     if (!checks.passed) { await recordProblem('Golden Rule / 10X skipped this signal: ' + checks.failed.join(', ')); return; }
+    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
     const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : 1, duration_unit: row.contract_family === 'MULTIPLIER' ? null : 't', tick_epoch: candidate.tickEpoch, currency, stake, ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + QUOTE_LIFETIME_MS).toISOString(), status: 'quoted' }).select('id').single();
     if (error || !created?.id) throw Error('Could not persist Demo proposal reservation.'); orderId = created.id;
     const reserve = await rpc('quantum_demo_reserve', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (reserve?.allowed !== true) { orderId = null; await recordProblem('Order reservation refused: ' + String(reserve?.code || 'UNKNOWN')); return; }
+    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await cancelUnattemptedReservation(orderId); orderId = null; await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
     const owned = await acquireLease(row); const unresolved = await unresolvedCount();
     const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: owned, accountVerified: isVerifiedDemoAccount(account, account.account_id, stake, currency), proposalVerified: validBrokerProposal(quote, stake, quoteIdentity) && quoteAt + QUOTE_LIFETIME_MS > Date.now(), unresolvedOrders: unresolved });
     if (!allowed || Date.now() - quoteAt > QUOTE_LIFETIME_MS) throw Error('Final Demo purchase gate failed or quote expired.');
+    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await cancelUnattemptedReservation(orderId); orderId = null; await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
     const marker = await rpc('quantum_demo_mark_attempt', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (marker?.allowed !== true) throw Error('Attempt marker refused; no purchase sent.'); marked = true;
     const afterMarker = await readControl();
@@ -379,7 +391,7 @@ function startFeed() {
     if (publicSocket !== ws || stopped) return;
     feedConnectedAt = Date.now();
     try {
-      ws.send(JSON.stringify({ ticks: subscribedMarket, subscribe: 1 }));
+      ws.send(JSON.stringify({ ticks_history: subscribedMarket, end: 'latest', count: HISTORY_SIZE, style: 'ticks', subscribe: 1 }));
       if (publicPingTimer) clearInterval(publicPingTimer);
       publicPingTimer = setInterval(() => {
         if (publicSocket !== ws || ws.readyState !== WebSocket.OPEN) return;
@@ -394,6 +406,15 @@ function startFeed() {
     if (publicSocket !== ws || stopped) return;
     let msg; try { msg = JSON.parse(String(event.data)); } catch { scheduleFeedRetry(ws, 'Malformed public tick response; retry scheduled.'); return; }
     if (msg.error) { scheduleFeedRetry(ws, 'Deriv public feed rejected the selected market subscription; retry scheduled.'); return; }
+    if (msg.msg_type === 'history') {
+      const historical = ticksFromHistoryMessage(msg, subscribedMarket, Date.now());
+      if (!historical.length) { scheduleFeedRetry(ws, 'Selected market history was invalid; retry scheduled.'); return; }
+      const merged = mergeTickWindow(history, historical, subscribedMarket, Date.now(), HISTORY_SIZE);
+      history.splice(0, history.length, ...merged);
+      lastTickEpoch = Math.max(lastTickEpoch, ...history.map(item => item.epoch));
+      log('Preloaded Deriv tick history', `${history.length}/${HISTORY_SIZE} ticks · fresh tick will trigger entry checks`);
+      return;
+    }
     if (msg.msg_type !== 'tick') return;
     const tick = msg.tick; const epoch = Number(tick?.epoch); const quote = Number(tick?.quote); const pip = Number(tick?.pip_size);
     const parsed = { symbol: tick?.symbol, epoch, quote, pip_size: pip, price: quote, digit: 0 };
