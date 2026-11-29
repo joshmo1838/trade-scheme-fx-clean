@@ -450,25 +450,30 @@ const touchNumberFieldsShim = `<script>
   };
   const openNumberPicker = field => {
     activePicker?.remove();
+    const backdrop = document.createElement("div");
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:2147483646;background:rgba(8,21,37,.48);display:grid;place-items:center;padding:16px;box-sizing:border-box";
     const panel = document.createElement("section");
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
-    panel.setAttribute("aria-label", "Choose a number from 0 to 1000");
-    panel.style.cssText = "position:fixed;z-index:2147483647;left:0;right:0;bottom:0;max-height:75dvh;overflow:auto;box-sizing:border-box;padding:18px 16px calc(18px + env(safe-area-inset-bottom));background:#fff;color:#102033;border-radius:16px 16px 0 0;box-shadow:0 -8px 36px rgba(0,0,0,.32);font:16px system-ui,sans-serif";
+    panel.setAttribute("aria-label", "Enter an amount in USD");
+    panel.style.cssText = "width:min(360px,100%);box-sizing:border-box;padding:20px;background:#fff;color:#102033;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.28);font:16px system-ui,sans-serif";
     const title = document.createElement("strong");
-    title.textContent = "Select a value from 0 to 1000";
-    title.style.cssText = "display:block;margin:0 0 12px;font-size:18px";
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Numeric value from 0 to 1000");
-    select.style.cssText = "display:block;width:100%;min-height:52px;margin:0 0 14px;padding:10px;font:16px system-ui,sans-serif;color:#102033;background:#fff;border:1px solid #64748b;border-radius:8px;touch-action:manipulation";
-    for (let value = 0; value <= 1000; value++) {
-      const option = document.createElement("option");
-      option.value = String(value);
-      option.textContent = String(value);
-      select.appendChild(option);
-    }
+    title.textContent = "Type an amount";
+    title.style.cssText = "display:block;margin:0 0 6px;font-size:18px";
+    const hint = document.createElement("div");
+    hint.textContent = "Enter a value from $0.01 to $1,000";
+    hint.style.cssText = "margin:0 0 12px;color:#475569;font-size:14px";
+    const input = document.createElement("input");
+    input.type = "number";
+    input.inputMode = "decimal";
+    input.step = "0.01";
+    input.min = "0.01";
+    input.max = "1000";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "Amount in USD");
+    input.style.cssText = "display:block;width:100%;min-height:52px;box-sizing:border-box;margin:0 0 16px;padding:10px 12px;font:18px system-ui,sans-serif;color:#102033;background:#fff;border:1px solid #64748b;border-radius:8px;touch-action:manipulation";
     const currentValue = Number(field.getValue?.());
-    select.value = String(Number.isFinite(currentValue) ? Math.max(0, Math.min(1000, Math.round(currentValue))) : 0);
+    input.value = Number.isFinite(currentValue) && currentValue > 0 ? String(currentValue) : "";
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;gap:10px";
     const cancel = document.createElement("button");
@@ -480,19 +485,36 @@ const touchNumberFieldsShim = `<script>
     for (const button of [cancel, apply]) {
       button.style.cssText = "flex:1;min-height:48px;padding:12px;border:1px solid #64748b;border-radius:8px;background:#f1f5f9;color:#102033;font:700 16px system-ui,sans-serif;touch-action:manipulation";
     }
-    const close = () => {
-      panel.remove();
-      if (activePicker === panel) activePicker = null;
+    const updateApplyState = () => {
+      const value = Number(input.value);
+      apply.disabled = !input.value || !input.checkValidity() || !Number.isFinite(value) || value <= 0 || value > 1000;
+      apply.style.opacity = apply.disabled ? "0.55" : "1";
     };
+    const close = () => {
+      backdrop.remove();
+      if (activePicker === backdrop) activePicker = null;
+    };
+    backdrop.addEventListener("click", event => {
+      if (event.target === backdrop) close();
+    });
     cancel.addEventListener("click", close);
     apply.addEventListener("click", () => {
-      field.setValue(select.value);
+      if (apply.disabled) return;
+      field.setValue(input.value);
       close();
     });
-    panel.append(title, select, actions);
+    input.addEventListener("input", updateApplyState);
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !apply.disabled) apply.click();
+      if (event.key === "Escape") close();
+    });
+    panel.append(title, hint, input, actions);
     actions.append(cancel, apply);
-    document.body.appendChild(panel);
-    activePicker = panel;
+    backdrop.appendChild(panel);
+    document.body.appendChild(backdrop);
+    activePicker = backdrop;
+    updateApplyState();
+    input.focus({ preventScroll: true });
   };
   const attachTouchEditorFallback = (workspace, svg) => {
     if (attachedSvg === svg) return;
