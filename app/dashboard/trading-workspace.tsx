@@ -55,15 +55,12 @@ export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: strin
     setLoading(true);
     setError("");
     try {
-      const [accountsResponse, selectedResponse] = await Promise.all([
-        fetch("/api/deriv/account", { cache: "no-store", credentials: "same-origin" }),
-        fetch("/api/deriv/select-account", { cache: "no-store", credentials: "same-origin" }),
-      ]);
+      // The authenticated account endpoint returns both account data and the
+      // saved selection from this same Deriv connection.
+      const accountsResponse = await fetch("/api/deriv/account", { cache: "no-store", credentials: "same-origin" });
       const accountsData = await accountsResponse.json();
-      const selectedData = await selectedResponse.json();
-      if (!accountsResponse.ok || !selectedResponse.ok ||
-          accountsData.success !== true || selectedData.success !== true) {
-        throw new Error(accountsData.error || selectedData.error || "Could not load Deriv accounts.");
+      if (!accountsResponse.ok || accountsData.success !== true) {
+        throw new Error(accountsData.error || "Could not load Deriv accounts.");
       }
       // The customer workspace is Demo-only: never surface a real balance or
       // allow selecting a real account from this screen.
@@ -71,7 +68,7 @@ export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: strin
         ? (accountsData.accounts as DerivAccount[]).filter(account => account.account_type === "demo")
         : [];
       setAccounts(rows);
-      const savedId = String(selectedData.active_account_id || "");
+      const savedId = String(accountsData.active_account_id || "");
       setSelectedId(rows.some(account => account.account_id === savedId) ? savedId : "");
     } catch (cause) {
       setAccounts([]);
