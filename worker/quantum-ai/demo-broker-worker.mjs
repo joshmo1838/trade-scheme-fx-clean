@@ -26,15 +26,16 @@ const API = 'https://api.derivws.com';
 const PUBLIC_WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
 const WORKER_ID = 'quantum_' + randomUUID().replaceAll('-', '');
 const HISTORY_SIZE = 300;
-const POLL_MS = 4000;
+const POLL_MS = 3000;
 const SETTLE_MAX_MS = 8 * 60_000;
-const BUY_COOLDOWN_MS = 7_000;
+const BUY_COOLDOWN_MS = 3_000;
 const QUOTE_LIFETIME_MS = 7_000;
 const history = [];
 let publicSocket = null;
 let trading = null;
 let control = null;
 let busy = false;
+let polling = false;
 let stopped = false;
 let lastTickEpoch = 0;
 let lastBuyAt = 0;
@@ -327,6 +328,11 @@ async function executeCandidate(row, candidate, signal) {
     if (Number(settlement.sessionProfit) >= Number(row.session_take_profit) || Number(settlement.sessionProfit) <= -Number(row.session_stop_loss)) log('Session risk limit reached; run stopped.');
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Demo execution error.';
+    if (!marked && !sentBuy && /worker lease|lease change/i.test(reason)) {
+      closeFeed(); closeTrading(); control = null;
+      log('Run lease changed before purchase; this instance stood down.');
+      return;
+    }
     if (orderId && !marked) await db.from('quantum_demo_bot_orders').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', orderId).eq('status', 'quoted');
     await stopRun(marked || sentBuy ? 'Purchase outcome uncertain; reconcile Deriv contract before restarting.' : reason);
   } finally { busy = false; }
@@ -408,7 +414,8 @@ function startFeed() {
   };
 }
 async function poll() {
-  if (stopped || busy) return;
+  if (stopped || busy || polling) return;
+  polling = true;
   try {
     let row = await readControl();
     if (row && row.user_id === USER && ['USD','AUD'].includes(row.currency) && row.mode === 'running' && !await acquireLease(row)) throw Error('Another worker owns the current run lease.');
@@ -442,8 +449,15 @@ async function poll() {
     if (!publicSocket && Date.now() >= feedRetryAt) startFeed();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Demo worker safety check failed.';
+    if (message === 'Another worker owns the current run lease.') {
+      closeFeed(); closeTrading(); control = null;
+      log('Run lease owned by another worker; this instance stood down.');
+      return;
+    }
     if (control?.mode === 'running') await stopRun(message);
     else await recordProblem(message);
+  } finally {
+    polling = false;
   }
 }
 process.once('SIGTERM', () => { stopped = true; closeFeed(); closeTrading(); });
