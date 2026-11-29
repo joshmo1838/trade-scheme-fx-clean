@@ -60,15 +60,14 @@ export default function MasterWorkspace(){
   const searchParams=useSearchParams();
   const strategyId=searchParams.get('senfx_strategy');
   const selectedStrategy=STRATEGIES.find(item=>item.id===strategyId)||null;
-  useEffect(()=>{if(strategyId)setTab('Premium AI Bots');else if(searchParams.get('tool')==='builder')setTab('Bot Builder');},[strategyId,searchParams]);
   const [tab,setTab]=useState<WorkspaceModule>('Dashboard');
   const [orb,setOrb]=useState(false);
+  useEffect(()=>{if(strategyId)setTab('Premium AI Bots');else if(searchParams.get('tool')==='builder')setTab('Bot Builder');},[strategyId,searchParams]);
   const theme=themes[tab]||themes['Volt AI'];
   return <div className={styles.shell}>
     <nav className={styles.nav} aria-label="Trading tools">
       {modules.map(module=><button key={module} aria-pressed={tab===module} onClick={()=>{
-        router.replace('/dashboard');
-        if(module==='Bot Builder'){router.replace('/dashboard?tool=builder');setTab(module);return;}
+        router.replace(module==='Bot Builder'?'/dashboard?tool=builder':'/dashboard');
         setTab(module);
       }}>{module}</button>)}
     </nav>
@@ -76,7 +75,7 @@ export default function MasterWorkspace(){
       <section className={styles.main} key={tab}>
         <header><small>TRADE SCHEME FX / 4.0 WORKSPACE</small><h1>{selectedStrategy?selectedStrategy.name:tab}</h1></header>
         {selectedStrategy&&<NativeDerivBuilder embedded key={selectedStrategy.id} onBack={()=>{router.replace('/dashboard');setTab('Premium AI Bots');}}/>}
-        {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&<div} className={styles.moduleHeader} style={{'--module-accent':theme.color} as CSSProperties}>
+        {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&<div className={styles.moduleHeader} style={{'--module-accent':theme.color} as CSSProperties}>
           <ModuleArt name={tab}/><div><small>TRADE SCHEME FX · TOOL WORKSPACE</small><h2>{tab}</h2><p>{theme.description}</p></div>
         </div>}
 
@@ -99,10 +98,8 @@ export default function MasterWorkspace(){
         </>}
 
         {!selectedStrategy&&tab==='Bot Builder'&&<>
-          <p className={styles.muted}>Official Deriv Blockly, pinned to the repository revision. Select a current 4.0 strategy from Premium AI Bots to open its reference in the editor. Broker networking is isolated and Run remains disabled.</p>
-          <div className={styles.notice} role="note">Demo execution remains in the existing SENFX controls. Real-money trading is disabled.</div>
-          <p><button type="button" onClick={()=>setTab('Premium AI Bots')}>Browse current 4.0 strategy bots ↗</button></p>
-          <iframe title="Official Deriv Blockly Bot Builder" src="/native-deriv/index.html#bot_builder" sandbox="allow-scripts allow-downloads" referrerPolicy="no-referrer" className={styles.builderFrame}/>
+          <p className={styles.muted}>Open a current 4.0 bot here while your workspace tabs and verified Deriv Demo balance remain visible.</p>
+          <NativeDerivBuilder embedded onBack={()=>setTab('Dashboard')}/>
         </>}
 
         {!selectedStrategy&&tab==='Premium AI Bots'&&<QuantumBotCatalog premium/>}
