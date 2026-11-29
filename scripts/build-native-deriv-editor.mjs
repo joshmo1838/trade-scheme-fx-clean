@@ -51,7 +51,9 @@ try {
   const hasStartupFallback = entry.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V2") || await containsFileText(jsDirectory, "TSFX_BLOCKLY_STARTUP_FALLBACK_V2");
   const workspaceSource = await readFile(path.join(source, "src/external/bot-skeleton/scratch/dbot.js"), "utf8");
   const hasFreshWorkspaceReset = workspaceSource.includes("TSFX_FRESH_DERIV_WORKSPACE_V2");
-  const hasSessionRiskBootstrap = (await readFile(path.join(destination, "index.html"), "utf8")).includes("TSFX_SESSION_RISK_BLOCK_V1");
+  const builtIndex = await readFile(path.join(destination, "index.html"), "utf8");
+  const hasSessionRiskBootstrap = builtIndex.includes("TSFX_SESSION_RISK_BLOCK_V1");
+  const hasLiveResultCounters = builtIndex.includes("TSFX_LIVE_RESULT_COUNTERS_V1");
   const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
   const hasUsdCurrencyPatch = currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1");
   const clientStore = await readFile(path.join(source, "src/stores/client-store.ts"), "utf8");
@@ -61,7 +63,7 @@ try {
   const hasStaticEditorImports = appEntry.includes("TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1") && appRoot.includes("TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasLiveResultCounters || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
 } catch {
   rebuild = true;
 }
@@ -300,7 +302,8 @@ const safetyShim = `<script>
     const state = document.createElement("span");
     state.textContent = !runState.running ? "Demo run stopped" : runState.workerConnected ? "Demo run active · scanning safely" : "Demo run accepted · connecting to worker";
     const counts = document.createElement("span");
-    counts.textContent = (progress.tradesAttempted||0)+" sent · "+(progress.pending||0)+" pending · "+(progress.completed||0)+" settled";
+    // TSFX_LIVE_RESULT_COUNTERS_V1: show confirmed W/L totals in the live status strip.
+    counts.textContent = (progress.tradesAttempted||0)+" sent · "+(progress.pending||0)+" pending · "+(progress.completed||0)+" settled · "+(progress.wins||0)+" won · "+(progress.losses||0)+" lost";
     live.append(state, counts);
     ledger.appendChild(live);
     const gridStyle = "display:grid;grid-template-columns:minmax(150px,1fr) minmax(140px,1fr) minmax(150px,1fr);gap:8px;align-items:center;min-width:460px";
