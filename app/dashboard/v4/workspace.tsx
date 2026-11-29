@@ -62,7 +62,7 @@ export default function MasterWorkspace(){
   const selectedStrategy=STRATEGIES.find(item=>item.id===strategyId)||null;
   const [tab,setTab]=useState<WorkspaceModule>('Dashboard');
   const [orb,setOrb]=useState(false);
-  useEffect(()=>{if(strategyId)setTab('Premium AI Bots');else if(searchParams.get('tool')==='builder')setTab('Bot Builder');},[strategyId,searchParams]);
+  useEffect(()=>{if(strategyId)setTab('Bot Builder');else if(searchParams.get('tool')==='builder')setTab('Bot Builder');},[strategyId,searchParams]);
   const theme=themes[tab]||themes['Volt AI'];
   return <div className={styles.shell}>
     <nav className={styles.nav} aria-label="Trading tools">

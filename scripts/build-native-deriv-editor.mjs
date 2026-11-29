@@ -402,7 +402,7 @@ const safetyShim = `<script>
       const emptyWorkspace = !(window.Blockly?.derivWorkspace?.getAllBlocks?.(false)?.length);
       const parityWorkspace = strategyId === "regent-parity";
       const runTitle = parityWorkspace ? (runState.message || "Digits Even/Odd Demo execution is not enabled for this workspace.") : emptyWorkspace ? "Add Blockly blocks before running this bot." : supportedPlan ? (runState.message || "Run the mapped Trade Scheme FX strategy with supported Blockly trade settings. Virtual Demo only.") : strategyId ? invalidPlanCode(currentPlan()) : "Choose a current strategy before running.";
-      const canUseRunButton = Boolean(strategyId) && (runState.running || (runState.canRun && supportedPlan));
+      const canUseRunButton = Boolean(strategyId) && (runState.running || runState.canRun);
       run.disabled = !canUseRunButton;
       if (run.getAttribute("aria-label") !== runLabel) run.setAttribute("aria-label", runLabel);
       const accessibleTitle = strategyId ? runTitle : "Open a current Trade Scheme FX bot to load its supported strategy in Blockly.";
