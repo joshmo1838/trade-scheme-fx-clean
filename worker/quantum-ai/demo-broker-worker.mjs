@@ -29,7 +29,7 @@ const WORKER_ID = 'quantum_' + randomUUID().replaceAll('-', '');
 const HISTORY_SIZE = QUANTUM_DEMO_HISTORY_SIZE;
 const BLOCKLY_INITIAL_TICKS = 2;
 const POLL_MS = 3000;
-const RECONCILE_INTERVAL_MS = 15_000;
+const RECONCILE_INTERVAL_MS = 5_000;
 const BUY_COOLDOWN_MS = 3_000;
 const QUOTE_LIFETIME_MS = 7_000;
 const history = [];
@@ -268,7 +268,7 @@ async function reconcilePendingOrders() {
           verified.push({ reply, purchase });
         }
         if (verified.length !== 1) {
-          await recordProblem(verified.length ? 'Multiple Deriv purchases match an uncertain order; manual reconciliation is required.' : 'No matching Deriv statement transaction yet; the order remains blocked.');
+          await recordProblem(verified.length ? 'Multiple Deriv purchases match an uncertain order; manual reconciliation is required.' : 'No matching Deriv transaction yet; the order stays pending while one additional Demo order may proceed within session risk limits.');
           continue;
         }
         transaction = verified[0].purchase;
@@ -588,10 +588,10 @@ async function poll() {
     }
     control = row;
     const orderState = await activeOrderState();
-    if (orderState.reserved > 0 || orderState.buyUnknown > 0 || orderState.foreignActive > 0 || orderState.open > 1) {
-      await recordProblem(orderState.open > 1 && !orderState.reserved && !orderState.buyUnknown && !orderState.foreignActive
-        ? 'Two Demo contracts are pending; scanning will resume when one settles.'
-        : 'A reserved or uncertain Demo order is being reconciled; no duplicate purchase will be sent.');
+    if (orderState.reserved > 0 || orderState.open + orderState.buyUnknown > 1 || orderState.foreignActive > 0) {
+      await recordProblem(orderState.open + orderState.buyUnknown > 1 && !orderState.reserved && !orderState.foreignActive
+        ? 'Two Demo orders are pending; scanning will resume when one settles.'
+        : 'A Demo order reservation or another-account order is being verified; no duplicate purchase will be sent.');
       closeFeed(); return;
     }
     if (!publicSocket && Date.now() >= feedRetryAt) startFeed();
