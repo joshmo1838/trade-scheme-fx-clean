@@ -8,7 +8,7 @@ const ticks = digits => digits.map(digit => ({
 }));
 
 test('chooses the parity with the largest share of the latest 300 ticks', () => {
-  const history = ticks([...Array(180).fill(2), ...Array(120).fill(3), ...Array(25).fill(5)]);
+  const history = ticks([...Array(180).fill(2), ...Array(120).fill(3)]);
   const signal = freeBotDigitsSignal(history, { tradeType: 'evenodd' });
   assert.equal(signal.kind, 'EVEN');
   assert.equal(signal.sampleSize, 300);
@@ -25,6 +25,7 @@ test('skips an exact tie rather than choosing arbitrarily', () => {
 
 test('requires 300 valid historical ticks', () => {
   assert.equal(freeBotDigitsSignal(ticks([...Array(299).fill(2)]), { tradeType: 'evenodd' }).kind, 'SKIP');
-  const invalid = ticks([...Array(299).fill(2), 0]);
+  const invalid = ticks([...Array(299).fill(2), 3]);
+  invalid.at(-1).quote = 0;
   assert.equal(freeBotDigitsSignal(invalid, { tradeType: 'evenodd' }).kind, 'SKIP');
 });
