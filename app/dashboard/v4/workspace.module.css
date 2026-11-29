@@ -25,7 +25,6 @@
 @keyframes orbGlow{50%{box-shadow:0 0 16px #d8b4fe,0 0 42px #8b5cf6;transform:scale(1.06)}}
 @media(max-width:800px){.hero{min-height:240px}.launchGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.launchGrid>button{min-height:80px}}
 @media(prefers-reduced-motion:reduce){.shell *,.shell *:before,.shell *:after{animation:none!important;transition:none!important}}
-@media(max-width:700px){.builderFullscreen{height:100dvh;min-height:100dvh;border-radius:0}.builderFullscreen>.nav,.builderFullscreen>.layout>.side{display:none}.builderFullscreen>.layout{display:block;height:100dvh;min-height:0}.builderFullscreen>.layout>.main{height:100dvh;min-height:0;padding:0;overflow:hidden}.builderFullscreen>.layout>.main>header,.builderFullscreen>.layout>.main>p{display:none}}
 
 .grid .botCard{position:relative;overflow:hidden;isolation:isolate;border-color:color-mix(in srgb,var(--bot-accent) 45%,#13233c);background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--bot-accent) 18%,#071322),#071322 70%);animation:botArrival .5s ease-out}
 .grid .botCard:hover{border-color:var(--bot-accent);box-shadow:0 0 26px color-mix(in srgb,var(--bot-accent) 35%,transparent);transform:translateY(-5px) scale(1.015)}
