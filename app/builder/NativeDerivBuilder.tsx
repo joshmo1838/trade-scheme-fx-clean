@@ -18,10 +18,11 @@ type DemoProgress={tradesAttempted:number;pending:number;completed:number;wins:n
 type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|null;run?:{desiredState:string;observedState:string;version:number;botId:string;workerConnected:boolean;lastError:string|null;restartCooldownSeconds:number;updatedAt?:string;progress?:DemoProgress;activity?:DemoActivity[]}|null;code?:string};
 
 
-export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBack}:{embedded?:boolean;fullscreen?:boolean;onBack?:()=>void}={}) {
+export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBack,strategyId}:{embedded?:boolean;fullscreen?:boolean;onBack?:()=>void;strategyId?:string|null}={}) {
  const frame=useRef<HTMLIFrameElement>(null);
- const [src,setSrc]=useState(cleanEditorUrl.replace('#bot_builder','&tsfx_new_bot=1#bot_builder'));
- const [strategy,setStrategy]=useState<(typeof STRATEGIES)[number]|null>(null);
+ const strategy=STRATEGIES.find(item=>item.id===strategyId)||null;
+ const editorBaseUrl=cleanEditorUrl.replace('#bot_builder','&tsfx_new_bot=1#bot_builder');
+ const src=strategy?editorBaseUrl.replace('#bot_builder','&senfx_strategy='+encodeURIComponent(strategy.id)+'#bot_builder'):editorBaseUrl;
  const controlApi=strategy?.id==='regent-parity'?parityApi:api;
  const [status,setStatus]=useState<RunState|null>(null);
  const [busy,setBusy]=useState(false);
@@ -29,16 +30,6 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
  const [feedback,setFeedback]=useState<string|null>(null);
  const [demoCurrency,setDemoCurrency]=useState<"USD"|"AUD"|null>(null);
 
- useEffect(()=>{
-  const strategyId=new URLSearchParams(window.location.search).get('senfx_strategy');
-  const selected=STRATEGIES.find(item=>item.id===strategyId)||null;
-  setStrategy(selected);
- },[]);
-
- useEffect(()=>{
-  const base=cleanEditorUrl.replace('#bot_builder','&tsfx_new_bot=1#bot_builder');
-  setSrc(strategy?base.replace('#bot_builder','&senfx_strategy='+encodeURIComponent(strategy.id)+'#bot_builder'):base);
- },[strategy]);
  const running=status?.run?.desiredState==='running';
  useEffect(()=>{if(!feedback)return;const timer=window.setTimeout(()=>setFeedback(null),10000);return()=>clearTimeout(timer);},[feedback]);
 
