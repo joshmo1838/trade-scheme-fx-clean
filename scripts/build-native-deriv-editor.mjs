@@ -255,7 +255,7 @@ const safetyShim = `<script>
   const expectedContract = () => {
     if (strategyId === "vertex-digits" || strategyId === "cadence-sequence") return { category: "digits", type: "matchesdiffers" };
     if (strategyId === "regent-parity") return { category: "digits", type: "evenodd" };
-    return { category: "callput", type: "risefall" };
+    return { category: "callput", type: "callput" };
   };
   const isSupportedPlan = () => {
     const plan = currentPlan(); const expected = expectedContract();

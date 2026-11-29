@@ -31,7 +31,7 @@ function expectedBlocklyContract(botId:unknown){
  if(strategy.model==='DIGIT_ANALYSIS')return {category:'digits',type:'matchesdiffers'};
  if(strategy.model==='ODD_EVEN')return {category:'digits',type:'evenodd'};
  if(strategy.model==='SEQUENTIAL_ANALYSIS')return {category:'digits',type:'matchesdiffers'};
- return {category:'callput',type:'risefall'};
+ return {category:'callput',type:'callput'};
 }
 function denied(code:string,status=403){return NextResponse.json({ok:false,code,brokerOrderPlaced:false},{status,headers:noStore});}
 function rejectControl(code:string,status=400){console.warn('[quantum-demo-control] command rejected',{code});return denied(code,status);}

@@ -90,6 +90,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
      SESSION_STOP_LOSS_BELOW_STAKE:'Set the session stop loss at least as high as the per contract stake.',
      BLOCKLY_SESSION_TAKE_PROFIT_REQUIRED:'Set a session take profit from $0.01 to $1,000 in the Blockly Session Risk block.',
      BLOCKLY_DEMO_AUTHORIZATION_REQUIRED:'Check Virtual Demo only in the Blockly Session Risk block.',
+     BLOCKLY_CONTRACT_DOES_NOT_MATCH_STRATEGY:'This trade type does not match the selected bot. Reload the bot to restore its matching Deriv blocks.',
     };
     const note=planMessages[String(data.code)]||String(data.code||'Invalid Blockly settings.');
     setMessage(note);if(embedded)setFeedback(note);
