@@ -63,7 +63,8 @@ test('worker, route and database migration bind Demo account, version, bot, stak
   assert.match(route,/context\.account\.account_type!=='demo'/);
   assert.match(route,/sessionStopLoss/);
   assert.match(route,/sessionTakeProfit/);
-  assert.match(builder,/stake:data\.plan\?\.stake/);\n  assert.match(builder,/sessionStopLoss:Number\(data\.plan\?\.sessionStopLoss\)/);\n  assert.match(builder,/sessionTakeProfit:Number\(data\.plan\?\.sessionTakeProfit\)/);
+  assert.match(builder,/stake:data\.plan\?\.stake/);
+  assert.match(builder,/sessionStopLoss:Number\(data\.plan\?\.sessionStopLoss\)/);\n  assert.match(builder,/sessionTakeProfit:Number\(data\.plan\?\.sessionTakeProfit\)/);
   assert.match(route,/p_plan:plan/);
   assert.match(route,/quantum_demo_start_blockly/);
   assert.match(blocklyMigration,/create or replace function public\.quantum_demo_start_blockly/);
