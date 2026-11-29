@@ -10,6 +10,7 @@ const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
 const cleanEditorUrl=`/?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
+const parityApi='/api/deriv/demo/v4/free-bots/control';
 const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
 type DemoActivity={id:string;signalKind:string;marketSymbol:string;contractType:string;stake:number;status:string;createdAt:string;buyRequestedAt:string|null;openedAt:string|null;settledAt:string|null;contractId:string|null;buyTransactionId:string|null;buyPrice:number|null;sellPrice:number|null;payout:number|null;profit:number|null;entrySpot:number|null;exitSpot:number|null;executionMs:number|null;pendingMs:number|null;settlementMs:number|null};
 type DemoProgress={tradesAttempted:number;pending:number;completed:number;wins:number;losses:number;netVirtualProfit:number;totalStake:number;totalPayout:number};
@@ -20,6 +21,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
  const frame=useRef<HTMLIFrameElement>(null);
  const [src,setSrc]=useState(cleanEditorUrl.replace('#bot_builder','&tsfx_new_bot=1#bot_builder'));
  const [strategy,setStrategy]=useState<(typeof STRATEGIES)[number]|null>(null);
+ const controlApi=strategy?.id==='regent-parity'?parityApi:api;
  const [status,setStatus]=useState<RunState|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('Checking the selected Deriv Demo account…');
@@ -41,7 +43,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
 
  const refresh=useCallback(async()=>{
   try {
-   const response=await fetch(api,{credentials:'same-origin',cache:'no-store'});
+   const response=await fetch(controlApi,{credentials:'same-origin',cache:'no-store'});
    const data:RunState=await response.json();
    setStatus(data);
    const serverCurrency=data.demoCurrency==='USD'||data.demoCurrency==='AUD'?data.demoCurrency:null;
@@ -68,18 +70,18 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
    setStatus(null);
    setMessage('Could not verify the selected Demo account.');
   }
- },[strategy,busy,demoCurrency]);
+ },[strategy,busy,demoCurrency,controlApi]);
 
 
  useEffect(()=>{
   let live=true;
   const loadCurrency=async()=>{
-   try{const response=await fetch(`${api}?includeDemoCurrency=1`,{credentials:'same-origin',cache:'no-store'});const data=await response.json();if(live&&response.ok)setDemoCurrency(data.demoCurrency==='USD'||data.demoCurrency==='AUD'?data.demoCurrency:null);}
+   try{const response=await fetch(`${controlApi}?includeDemoCurrency=1`,{credentials:'same-origin',cache:'no-store'});const data=await response.json();if(live&&response.ok)setDemoCurrency(data.demoCurrency==='USD'||data.demoCurrency==='AUD'?data.demoCurrency:null);}
    catch{if(live)setDemoCurrency(null);}
   };
   void loadCurrency();const timer=setInterval(()=>void loadCurrency(),30000);
   return()=>{live=false;clearInterval(timer);};
- },[]);
+ },[controlApi]);
 
  const reconcileAttempted=useRef(new Set<string>());
  const unresolvedKey=(status?.run?.activity||[]).filter(order=>order.status==='open'||order.status==='buy_unknown').map(order=>order.id).sort().join('|');
@@ -135,7 +137,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
     const submitting=action==='start'?'Submitting Blockly Demo run…':'Submitting Blockly Demo stop…';
     setMessage(submitting);if(embedded)setFeedback(submitting);
     try{
-     const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
+     const response=await fetch(controlApi,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
       ...(strategy?.id==='regent-parity'?{tradePlan:data.plan}:{strategySettings:{marketCategory:data.plan?.marketCategory,marketSymbol:data.plan?.marketSymbol,currency:data.plan?.currency,tradeTypeCategory:data.plan?.tradeTypeCategory,tradeType:data.plan?.tradeType,contractType:data.plan?.contractType}}),
       expectedVersion:status?.run?.version??0,confirmVirtualDemoAutomation:data.plan?.demoAuthorized===true,
@@ -157,7 +159,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
   if(!status?.ok||!running||busy)return;
   setBusy(true);setMessage('Sending emergency stop to the Demo control service…');
   try{
-   const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop',expectedVersion:status.run?.version??0})});
+   const response=await fetch(controlApi,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop',expectedVersion:status.run?.version??0})});
    const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
    setMessage(response.ok?'Stop requested. Any submitted or uncertain contract still needs reconciliation.':String(result.code||'Stop not confirmed.'));
    await refresh();
