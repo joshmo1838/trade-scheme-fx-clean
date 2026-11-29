@@ -211,19 +211,103 @@ const safetyShim = `<script>
     style.textContent = "@media(max-width:768px){.bot{--bot-content-height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px));--tab-content-height-mobile:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}.main{height:calc(var(--tsfx-mobile-vh,100dvh) - 60px)}.bot-builder{height:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}#scratch_div{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px))!important}.bot-builder .injectionDiv{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 164px))!important}}";
     (document.head || document.documentElement).appendChild(style);
   }
-  let runState = { canRun: false, running: false, workerConnected: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…" };
+  let runState = { canRun: false, running: false, workerConnected: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…", activity: [], progress: null };
   let nativeStatusNodes = [];
   let nativeStatusLastSearchAt = 0;
   const syncNativeRunStatus = () => {
     if (!nativeStatusNodes.some(node => node.isConnected) && Date.now() - nativeStatusLastSearchAt > 1500) {
       nativeStatusLastSearchAt = Date.now();
       nativeStatusNodes = [...document.querySelectorAll("span,div,p")].filter(node =>
-        node.childElementCount === 0 && /^(?:Bot is not running|Bot is running)$/i.test((node.textContent || "").trim())
+        node.childElementCount === 0 && /^(?:Bot is not running|Bot is running|Demo run accepted · connecting to worker|Demo worker active · scanning safely)$/i.test((node.textContent || "").trim())
       );
     }
     const label = !runState.running ? "Bot is not running" :
-      runState.workerConnected ? "Demo worker active · scanning safely" : "Demo accepted · connecting";
+      runState.workerConnected ? "Demo worker active · scanning safely" : "Demo run accepted · connecting to worker";
     for (const node of nativeStatusNodes) if (node.isConnected && node.textContent !== label) node.textContent = label;
+  };
+  const renderLiveTransactions = () => {
+    const panel = document.querySelector(".transactions");
+    const scroll = panel?.querySelector(".transactions__scrollbar");
+    if (!panel || !scroll) return;
+    let ledger = panel.querySelector("[data-tsfx-live-ledger]");
+    if (!ledger) {
+      ledger = document.createElement("section");
+      ledger.dataset.tsfxLiveLedger = "true";
+      ledger.setAttribute("aria-live", "polite");
+      ledger.style.cssText = "width:100%;box-sizing:border-box;padding:8px 10px 14px;font:500 13px/1.35 system-ui,sans-serif;color:#202124;overflow:auto";
+      scroll.prepend(ledger);
+    }
+    for (const child of [...scroll.children]) {
+      if (child !== ledger && child.style.display !== "none") child.style.setProperty("display", "none", "important");
+    }
+    const rows = Array.isArray(runState.activity) ? runState.activity : [];
+    const progress = runState.progress || {};
+    const snapshot = JSON.stringify({ rows, progress, running:runState.running, connected:runState.workerConnected, message:runState.message });
+    if (ledger.dataset.snapshot === snapshot) return;
+    ledger.dataset.snapshot = snapshot;
+    ledger.replaceChildren();
+    const live = document.createElement("div");
+    live.style.cssText = "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;margin-bottom:8px;border-radius:8px;background:#eef3f8;color:#263238;font-weight:700";
+    const state = document.createElement("span");
+    state.textContent = !runState.running ? "Demo run stopped" : runState.workerConnected ? "Demo run active · scanning safely" : "Demo run accepted · connecting to worker";
+    const counts = document.createElement("span");
+    counts.textContent = (progress.tradesAttempted||0)+" sent · "+(progress.pending||0)+" pending · "+(progress.completed||0)+" settled";
+    live.append(state, counts);
+    ledger.appendChild(live);
+    const gridStyle = "display:grid;grid-template-columns:minmax(150px,1fr) minmax(140px,1fr) minmax(150px,1fr);gap:8px;align-items:center;min-width:460px";
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.style.cssText = "padding:18px 10px;text-align:center;color:#6b7280";
+      empty.textContent = runState.running ? "Waiting for a qualifying signal. New Demo orders will appear here as they are reserved and confirmed." : "No Demo transactions yet for this run.";
+      ledger.appendChild(empty);
+    } else {
+      rows.forEach(row => {
+        const item = document.createElement("div");
+        item.style.cssText = gridStyle+";padding:9px 4px;border-bottom:1px solid #e5e7eb";
+        const type = document.createElement("div");
+        type.style.cssText = "font-weight:700";
+        const contract = String(row.contractType||row.signalKind||"Trade").replaceAll("_"," ");
+        type.textContent = contract+" · "+String(row.marketSymbol||"");
+        const stateLine = document.createElement("small");
+        stateLine.style.cssText = "display:block;color:#64748b;font-weight:500;margin-top:3px";
+        stateLine.textContent = String(row.status||"").replaceAll("_"," ");
+        type.appendChild(stateLine);
+        const spot = document.createElement("span");
+        spot.style.cssText = "font-variant-numeric:tabular-nums";
+        const entry = Number.isFinite(Number(row.entrySpot)) ? Number(row.entrySpot).toLocaleString(undefined,{maximumFractionDigits:8}) : "—";
+        const exit = Number.isFinite(Number(row.exitSpot)) ? Number(row.exitSpot).toLocaleString(undefined,{maximumFractionDigits:8}) : "—";
+        spot.textContent = entry+" / "+exit;
+        const value = document.createElement("div");
+        value.style.cssText = "font-variant-numeric:tabular-nums;text-align:right";
+        const buy = Number.isFinite(Number(row.buyPrice)) ? Number(row.buyPrice).toFixed(2) : "—";
+        const pnl = row.profit===null||row.profit===undefined ? "Pending" : ((Number(row.profit)>=0?"+":"")+Number(row.profit).toFixed(2));
+        value.textContent = "USD "+buy+" · "+pnl;
+        item.append(type,spot,value);
+        ledger.appendChild(item);
+      });
+    }
+    const totals = document.createElement("div");
+    totals.style.cssText = "display:grid;grid-template-columns:repeat(3,minmax(90px,1fr));gap:8px;padding:12px 6px;margin-top:10px;background:#f1f3f5;border-radius:8px;text-align:center";
+    const metrics = [
+      ["Total stake","USD "+Number(progress.totalStake||0).toFixed(2)],
+      ["Total payout","USD "+Number(progress.totalPayout||0).toFixed(2)],
+      ["No. of runs",String(progress.tradesAttempted||0)],
+      ["Contracts lost",String(progress.losses||0)],
+      ["Contracts won",String(progress.wins||0)],
+      ["Total profit/loss","USD "+Number(progress.netVirtualProfit||0).toFixed(2)],
+    ];
+    metrics.forEach(([title,value]) => {
+      const metric = document.createElement("div");
+      const label = document.createElement("strong");
+      label.style.cssText = "display:block;font-size:12px";
+      label.textContent = title;
+      const amount = document.createElement("span");
+      amount.style.cssText = "display:block;margin-top:4px;font-variant-numeric:tabular-nums";
+      amount.textContent = value;
+      metric.append(label,amount);
+      totals.appendChild(metric);
+    });
+    ledger.appendChild(totals);
   };
   const postToParent = (type, payload = {}) => {
     if (!window.parent || window.parent === window) return;
@@ -355,6 +439,8 @@ const safetyShim = `<script>
       workerConnected: event.data.workerConnected === true,
       currency: event.data.currency === "USD" ? "USD" : null,
       message: String(event.data.message || ""),
+      activity: Array.isArray(event.data.activity) ? event.data.activity.slice(0,100) : [],
+      progress: event.data.progress && typeof event.data.progress === "object" ? event.data.progress : null,
     };
     apply();
   });
@@ -376,9 +462,10 @@ const safetyShim = `<script>
       note.style.cssText = "margin-left:auto;padding:8px 12px;color:#334155;font:600 12px system-ui,sans-serif;white-space:nowrap";
       header.appendChild(note);
     }
-    note.textContent = runState.running
+    const guidance = runState.running
       ? (runState.workerConnected ? "Demo worker active · scanning for a safe signal" : "Demo run accepted · connecting to worker")
       : "Virtual Demo only · Run uses these Blockly settings";
+    if (note.textContent !== guidance) note.textContent = guidance;
   };
   const dismissFirstRunBuilderGuide = () => {
     if (!strategyId) return;
@@ -411,6 +498,7 @@ const safetyShim = `<script>
     }
     syncWorkspaceGuidance();
     syncNativeRunStatus();
+    renderLiveTransactions();
     dismissFirstRunBuilderGuide();
     const run = document.querySelector("#db-animation__run-button");
     if (run) {
