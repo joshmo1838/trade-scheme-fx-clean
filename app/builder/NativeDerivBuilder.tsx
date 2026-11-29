@@ -137,7 +137,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
     try{
      const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
-      tradePlan:data.plan,
+      ...(strategy?.id==='regent-parity'?{tradePlan:data.plan}:{strategySettings:{marketCategory:data.plan?.marketCategory,marketSymbol:data.plan?.marketSymbol,currency:data.plan?.currency,tradeTypeCategory:data.plan?.tradeTypeCategory,tradeType:data.plan?.tradeType,contractType:data.plan?.contractType}}),
       expectedVersion:status?.run?.version??0,confirmVirtualDemoAutomation:data.plan?.demoAuthorized===true,
      }:{action,expectedVersion:status?.run?.version??0})});
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
