@@ -83,7 +83,7 @@ export async function GET() {
     const { data: connection, error: dbError } = await admin
       .from("deriv_connections")
       .select(
-        "encrypted_token, token_iv, token_tag, expires_at, status"
+        "encrypted_token, token_iv, token_tag, expires_at, status, active_account_id"
       )
       .eq("user_id", user.id)
       .maybeSingle();
@@ -180,7 +180,8 @@ export async function GET() {
     return NextResponse.json(
       {
         success: true,
-        accounts: result?.data ?? []
+        accounts: result?.data ?? [],
+        active_account_id: connection.active_account_id || ""
       },
       {
         headers: {
