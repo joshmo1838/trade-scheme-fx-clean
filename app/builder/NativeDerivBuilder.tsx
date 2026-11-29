@@ -7,7 +7,8 @@ const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
 // Keep the official Blockly editor on a separate origin so it cannot read
 // Trade Scheme cookies or account storage. Authenticated Demo execution stays
 // in the parent app and the server; only status and Blockly settings cross the bridge.
-const cleanEditorUrl=`${editorOrigin}/native-deriv/index.html?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
+// The root rewrite is required: Deriv's router expects "/" and shows a 404 on the static asset path.
+const cleanEditorUrl=`${editorOrigin}/?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const parityApi='/api/deriv/demo/v4/free-bots/control';
