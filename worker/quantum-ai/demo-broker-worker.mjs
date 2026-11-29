@@ -29,6 +29,7 @@ const WORKER_ID = 'quantum_' + randomUUID().replaceAll('-', '');
 const HISTORY_SIZE = QUANTUM_DEMO_HISTORY_SIZE;
 const BLOCKLY_INITIAL_TICKS = 2;
 const POLL_MS = 3000;
+const RECONCILE_INTERVAL_MS = 15_000;
 const BUY_COOLDOWN_MS = 3_000;
 const QUOTE_LIFETIME_MS = 7_000;
 const history = [];
@@ -38,6 +39,8 @@ let control = null;
 let busy = false;
 let polling = false;
 let stopped = false;
+let nextReconcileAt = 0;
+let accountCheckRetryAt = 0;
 let lastTickEpoch = 0;
 let lastBuyAt = 0;
 let lastError = '';
@@ -87,7 +90,7 @@ async function readDemoAccount(stake, currency = 'USD') {
   decipher.setAuthTag(Buffer.from(row.token_tag, 'base64'));
   const token = Buffer.concat([decipher.update(Buffer.from(row.encrypted_token, 'base64')), decipher.final()]).toString('utf8');
   const response = await fetch(API + '/trading/v1/options/accounts', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw Error('Deriv Demo account verification failed.');
+  if (!response.ok) throw Error('DERIV_ACCOUNT_HTTP_' + response.status);
   const payload = await response.json();
   const account = Array.isArray(payload?.data) ? payload.data.find(x => x?.account_id === row.active_account_id) : null;
   if (!isVerifiedDemoAccount(account, row.active_account_id, stake, currency)) throw Error('Deriv did not verify the selected virtual Demo account, currency, or balance.');
@@ -95,7 +98,7 @@ async function readDemoAccount(stake, currency = 'USD') {
 }
 async function openDemoSession(token, accountId) {
   const response = await fetch(API + '/trading/v1/options/accounts/' + encodeURIComponent(accountId) + '/otp', { method: 'POST', headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw Error('Deriv Demo session could not be verified.');
+  if (!response.ok) throw Error('DERIV_SESSION_HTTP_' + response.status);
   const payload = await response.json(); const otpUrl = new URL(payload?.data?.url || 'https://invalid.local');
   if (otpUrl.protocol !== 'wss:' || otpUrl.hostname !== 'api.derivws.com' || otpUrl.pathname !== '/trading/v1/options/ws/demo' || !otpUrl.searchParams.has('otp')) throw Error('Deriv issued a non-Demo trading session.');
   const ws = new WebSocket(otpUrl); await new Promise((resolve, reject) => {
@@ -220,69 +223,122 @@ async function settleContract(session, orderId, purchase, contract, stake) {
   }
 }
 async function reconcilePendingOrders() {
-  const { data: rows, error } = await db.from('quantum_demo_bot_orders').select('id,account_id,control_version,bot_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,buy_price,buy_transaction_id,contract_id,buy_requested_at,status').eq('user_id', USER).in('status', ['buy_unknown','open']).order('created_at', { ascending: true }).limit(2);
+  const now = Date.now();
+  if (busy || now < nextReconcileAt) return;
+  nextReconcileAt = now + RECONCILE_INTERVAL_MS;
+  const { data: rows, error } = await db.from('quantum_demo_bot_orders')
+    .select('id,account_id,control_version,bot_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,status')
+    .eq('user_id', USER).in('status', ['buy_unknown','open'])
+    .order('created_at', { ascending: true }).limit(2);
   if (error) throw Error('Uncertain Demo orders cannot be reconciled from the ledger.');
-  if (!rows?.length) return;
+  if (!rows?.length) { nextReconcileAt = 0; accountCheckRetryAt = 0; return; }
   busy = true;
+  let session = null;
   try {
+    const accountId = rows[0].account_id;
+    const currency = rows[0].currency || 'USD';
+    if (accountId !== control?.account_id || rows.some(order => order.account_id !== accountId || (order.currency || 'USD') !== currency))
+      throw Error('Pending Demo orders do not match one verified account and currency.');
+    const { token, account } = await readDemoAccount(0.01, currency);
+    if (account.account_id !== accountId) throw Error('Selected Demo account changed; uncertain order remains blocked.');
+    session = await openDemoSession(token, account.account_id);
+    accountCheckRetryAt = 0;
     for (const order of rows) {
-      if (order.account_id !== control?.account_id) throw Error('Uncertain order belongs to a different Demo account.');
-      const { token, account } = await readDemoAccount(0.01, order.currency || 'USD');
-      if (account.account_id !== order.account_id) throw Error('Selected Demo account changed; uncertain order remains blocked.');
-      const session = await openDemoSession(token, account.account_id);
-      try {
-        let transaction = null;
-        if (order.status === 'buy_unknown') {
-          const from = Math.max(0, Math.floor(new Date(order.buy_requested_at).getTime() / 1000) - 5);
-          const statement = await session.request('statement', { statement: 1, action_type: 'buy', date_from: from, date_to: Math.floor(Date.now() / 1000), description: 1, limit: 999 });
-          const candidates = (statement?.statement?.transactions || []).filter(item =>
-            item.action_type === 'buy' && Number.isSafeInteger(item.contract_id) && Number.isSafeInteger(item.transaction_id) &&
-            Math.abs(Math.abs(Number(item.amount)) - Number(order.stake)) < 0.011 &&
-            Number(item.transaction_time) >= from &&
-            typeof item.shortcode === 'string' && item.shortcode.startsWith(`${order.contract_type}_${order.market_symbol}_`));
-          const verified = [];
-          for (const candidate of candidates) {
-            const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: candidate.contract_id }, 10_000);
-            const contract = reply?.proposal_open_contract;
-            const buyPrice = Number(contract?.buy_price);
-            if (String(contract?.contract_id) !== String(candidate.contract_id) || String(contract?.account_id) !== String(order.account_id) ||
-              contract?.underlying_symbol !== order.market_symbol || contract?.contract_type !== order.contract_type || contract?.currency !== (order.currency || 'USD') ||
-              String(contract?.transaction_ids?.buy) !== String(candidate.transaction_id) ||
-              Math.abs(Math.abs(Number(candidate.amount)) - buyPrice) > 0.011 || buyPrice > Number(order.stake) ||
-              (order.barrier !== null && String(contract?.barrier ?? '') !== String(order.barrier)) ||
-              (order.multiplier !== null && Number(contract?.multiplier) !== Number(order.multiplier))) continue;
-            const purchase = { contractId: String(candidate.contract_id), buyTransactionId: String(candidate.transaction_id), buyPrice };
-            transaction = purchase; verified.push({ reply, purchase });
-          }
-          if (verified.length !== 1) { await recordProblem(verified.length ? 'Multiple Deriv purchases match an uncertain order; manual reconciliation is required.' : 'No matching Deriv statement transaction yet; the order remains blocked.'); continue; }
-          transaction = verified[0].purchase;
-          const opened = await db.from('quantum_demo_bot_orders').update({ status: 'open', contract_id: transaction.contractId, buy_transaction_id: transaction.buyTransactionId, buy_price: transaction.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', order.id).eq('status', 'buy_unknown').select('id').maybeSingle();
-          if (opened.error || !opened.data) throw Error('Matched Deriv purchase could not be reconciled into the order ledger.');
-          const final = verifiedFinalContract(verified[0].reply?.proposal_open_contract, { contractId: transaction.contractId, market: order.market_symbol, contractType: order.contract_type, stake: Number(order.stake), currency: order.currency || 'USD', accountId: order.account_id, buyTransactionId: transaction.buyTransactionId, ...(order.barrier !== null ? { barrier: order.barrier } : {}), ...(order.multiplier !== null ? { multiplier: Number(order.multiplier) } : {}) });
-          if (final) {
-            const result = await rpc('quantum_demo_settle', { p_user_id: USER, p_order_id: order.id, p_contract_id: final.contractId, p_tx_id: transaction.buyTransactionId, p_status: final.finalStatus, p_buy: final.buyPrice, p_sell: final.sellPrice });
-            if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger.');
-            await recordVerifiedFinalSpots(order.id, final);
-            log('Uncertain purchase reconciled and settled', final.contractId);
-          } else {
-            await recordVerifiedEntrySpot(order.id, reply?.proposal_open_contract, transaction, { market: order.market_symbol, contractType: order.contract_type, currency: order.currency || 'USD', accountId: order.account_id });
-            log('Uncertain purchase reconciled to an open contract', transaction.contractId);
-          }
-        } else {
-          transaction = { contractId: String(order.contract_id), buyTransactionId: String(order.buy_transaction_id), buyPrice: Number(order.buy_price) };
-          const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: Number(transaction.contractId) }, 10_000);
-          await recordVerifiedEntrySpot(order.id, reply?.proposal_open_contract, transaction, { market: order.market_symbol, contractType: order.contract_type, currency: order.currency || 'USD', accountId: order.account_id });
-          const final = verifiedFinalContract(reply?.proposal_open_contract, { contractId: transaction.contractId, market: order.market_symbol, contractType: order.contract_type, stake: Number(order.stake), currency: order.currency || 'USD', accountId: order.account_id, buyTransactionId: transaction.buyTransactionId, ...(order.barrier !== null ? { barrier: order.barrier } : {}), ...(order.multiplier !== null ? { multiplier: Number(order.multiplier) } : {}) });
-          if (final) {
-            const result = await rpc('quantum_demo_settle', { p_user_id: USER, p_order_id: order.id, p_contract_id: final.contractId, p_tx_id: transaction.buyTransactionId, p_status: final.finalStatus, p_buy: final.buyPrice, p_sell: final.sellPrice });
-            if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger.');
-            await recordVerifiedFinalSpots(order.id, final);
-            log('Open Demo contract reconciled and settled', final.contractId);
-          }
+      let transaction = null;
+      if (order.status === 'buy_unknown') {
+        const from = Math.max(0, Math.floor(new Date(order.buy_requested_at).getTime() / 1000) - 5);
+        const statement = await session.request('statement', { statement: 1, action_type: 'buy', date_from: from, date_to: Math.floor(Date.now() / 1000), description: 1, limit: 999 });
+        const candidates = (statement?.statement?.transactions || []).filter(item =>
+          item.action_type === 'buy' && Number.isSafeInteger(item.contract_id) && Number.isSafeInteger(item.transaction_id) &&
+          Math.abs(Math.abs(Number(item.amount)) - Number(order.stake)) < 0.011 &&
+          Number(item.transaction_time) >= from &&
+          typeof item.shortcode === 'string' && item.shortcode.startsWith(order.contract_type + '_' + order.market_symbol + '_'));
+        const verified = [];
+        for (const candidate of candidates) {
+          const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: candidate.contract_id }, 10_000);
+          const contract = reply?.proposal_open_contract;
+          const buyPrice = Number(contract?.buy_price);
+          if (String(contract?.contract_id) !== String(candidate.contract_id) || String(contract?.account_id) !== String(order.account_id) ||
+            contract?.underlying_symbol !== order.market_symbol || contract?.contract_type !== order.contract_type || contract?.currency !== (order.currency || 'USD') ||
+            String(contract?.transaction_ids?.buy) !== String(candidate.transaction_id) ||
+            Math.abs(Math.abs(Number(candidate.amount)) - buyPrice) > 0.011 || buyPrice > Number(order.stake) ||
+            (order.barrier !== null && String(contract?.barrier ?? '') !== String(order.barrier)) ||
+            (order.multiplier !== null && Number(contract?.multiplier) !== Number(order.multiplier))) continue;
+          const purchase = { contractId: String(candidate.contract_id), buyTransactionId: String(candidate.transaction_id), buyPrice };
+          verified.push({ reply, purchase });
         }
-      } finally { session.close(); }
+        if (verified.length !== 1) {
+          await recordProblem(verified.length ? 'Multiple Deriv purchases match an uncertain order; manual reconciliation is required.' : 'No matching Deriv statement transaction yet; the order remains blocked.');
+          continue;
+        }
+        transaction = verified[0].purchase;
+        const opened = await db.from('quantum_demo_bot_orders').update({
+          status: 'open', contract_id: transaction.contractId, buy_transaction_id: transaction.buyTransactionId,
+          buy_price: transaction.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString()
+        }).eq('id', order.id).eq('status', 'buy_unknown').select('id').maybeSingle();
+        if (opened.error || !opened.data) throw Error('Matched Deriv purchase could not be reconciled into the order ledger.');
+        const contract = verified[0].reply?.proposal_open_contract;
+        const final = verifiedFinalContract(contract, {
+          contractId: transaction.contractId, market: order.market_symbol, contractType: order.contract_type,
+          stake: Number(order.stake), currency: order.currency || 'USD', accountId: order.account_id,
+          buyTransactionId: transaction.buyTransactionId,
+          ...(order.barrier !== null ? { barrier: order.barrier } : {}),
+          ...(order.multiplier !== null ? { multiplier: Number(order.multiplier) } : {})
+        });
+        if (final) {
+          const result = await rpc('quantum_demo_settle', {
+            p_user_id: USER, p_order_id: order.id, p_contract_id: final.contractId,
+            p_tx_id: transaction.buyTransactionId, p_status: final.finalStatus,
+            p_buy: final.buyPrice, p_sell: final.sellPrice
+          });
+          if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger: ' + String(result?.code || 'unknown'));
+          await recordVerifiedFinalSpots(order.id, final);
+          log('Uncertain purchase reconciled and settled', final.finalStatus + ' · ' + final.contractId);
+        } else {
+          await recordVerifiedEntrySpot(order.id, contract, transaction, {
+            market: order.market_symbol, contractType: order.contract_type,
+            currency: order.currency || 'USD', accountId: order.account_id
+          });
+          log('Uncertain purchase remains pending after verified contract lookup', String(transaction.contractId) + ' · sold=' + Boolean(contract?.is_sold));
+        }
+        continue;
+      }
+      transaction = { contractId: String(order.contract_id), buyTransactionId: String(order.buy_transaction_id), buyPrice: Number(order.buy_price) };
+      const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: Number(transaction.contractId) }, 10_000);
+      const contract = reply?.proposal_open_contract;
+      await recordVerifiedEntrySpot(order.id, contract, transaction, {
+        market: order.market_symbol, contractType: order.contract_type,
+        currency: order.currency || 'USD', accountId: order.account_id
+      });
+      const final = verifiedFinalContract(contract, {
+        contractId: transaction.contractId, market: order.market_symbol,
+        contractType: order.contract_type, stake: Number(order.stake),
+        currency: order.currency || 'USD', accountId: order.account_id,
+        buyTransactionId: transaction.buyTransactionId,
+        ...(order.barrier !== null ? { barrier: order.barrier } : {}),
+        ...(order.multiplier !== null ? { multiplier: Number(order.multiplier) } : {})
+      });
+      if (final) {
+        const result = await rpc('quantum_demo_settle', {
+          p_user_id: USER, p_order_id: order.id, p_contract_id: final.contractId,
+          p_tx_id: transaction.buyTransactionId, p_status: final.finalStatus,
+          p_buy: final.buyPrice, p_sell: final.sellPrice
+        });
+        if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger: ' + String(result?.code || 'unknown'));
+        await recordVerifiedFinalSpots(order.id, final);
+        log('Open Demo contract reconciled and settled', final.finalStatus + ' · ' + final.contractId);
+      } else {
+        log(contract?.is_sold
+          ? 'Deriv marked the contract sold but final settlement identity did not verify; keeping it pending'
+          : 'Deriv contract is still open; keeping it pending',
+          String(transaction.contractId) + ' · sold=' + Boolean(contract?.is_sold) +
+          ' · status=' + String(contract?.status || 'unknown'));
+      }
     }
-  } finally { busy = false; }
+  } finally {
+    if (session) session.close();
+    busy = false;
+  }
 }
 async function executeCandidate(row, candidate, signal) {
   if (busy || stopped) return; busy = true;
@@ -501,6 +557,7 @@ async function poll() {
     let row = await readControl();
     if (row && row.user_id === USER && ['USD','AUD'].includes(row.currency) && row.mode === 'running' && !await acquireLease(row)) throw Error('Another worker owns the current run lease.');
     control = row;
+    if (accountCheckRetryAt > Date.now()) { closeFeed(); closeTrading(); return; }
     await reconcilePendingOrders();
     row = await readControl();
     if (!row || row.user_id !== USER || !row.account_id || !['USD','AUD'].includes(row.currency) || !/^[A-Za-z0-9_]{2,30}$/.test(row.market_symbol || '')) {
@@ -536,6 +593,13 @@ async function poll() {
     if (message === 'Another worker owns the current run lease.') {
       closeFeed(); closeTrading(); control = null;
       log('Run lease owned by another worker; this instance stood down.');
+      return;
+    }
+    if (/^DERIV_(?:ACCOUNT|SESSION)_HTTP_\\d+$/.test(message) || message === 'Deriv did not verify the selected virtual Demo account, currency, or balance.') {
+      accountCheckRetryAt = Date.now() + RECONCILE_INTERVAL_MS;
+      await recordProblem('Deriv Demo verification failed; pending orders are retained and verification will retry.');
+      closeFeed(); closeTrading();
+      log('Pending-order reconciliation paused for account verification retry', message);
       return;
     }
     if (control?.mode === 'running') await stopRun(message);
