@@ -595,7 +595,7 @@ async function poll() {
       log('Run lease owned by another worker; this instance stood down.');
       return;
     }
-    if (/^DERIV_(?:ACCOUNT|SESSION)_HTTP_\\d+$/.test(message) || message === 'Deriv did not verify the selected virtual Demo account, currency, or balance.') {
+    if (/^DERIV_(?:ACCOUNT|SESSION)_HTTP_\d+$/.test(message) || message === 'Deriv did not verify the selected virtual Demo account, currency, or balance.') {
       accountCheckRetryAt = Date.now() + RECONCILE_INTERVAL_MS;
       await recordProblem('Deriv Demo verification failed; pending orders are retained and verification will retry.');
       closeFeed(); closeTrading();
