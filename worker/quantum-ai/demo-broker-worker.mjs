@@ -42,6 +42,7 @@ let lastError = '';
 let feedRetryAttempt = 0;
 let feedRetryAt = 0;
 let feedConnectedAt = 0;
+let publicPingTimer = null;
 let lastNoEntryCode = '';
 let lastNoEntryAt = 0;
 let recovery = newRecoveryState();
@@ -60,7 +61,7 @@ async function acquireLease(row) {
   return result?.owned === true;
 }
 function closeTrading() { if (trading) { trading.close(); trading = null; } }
-function closeFeed() { if (publicSocket) { const socket = publicSocket; publicSocket = null; socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null; try { socket.close(); } catch {} } history.length = 0; lastTickEpoch = 0; }
+function closeFeed() { if (publicPingTimer) { clearInterval(publicPingTimer); publicPingTimer = null; } if (publicSocket) { const socket = publicSocket; publicSocket = null; socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null; try { socket.close(); } catch {} } history.length = 0; lastTickEpoch = 0; }
 async function stopRun(reason) {
   lastError = reason;
   await db.from('quantum_demo_bot_control').update({ last_error: reason.slice(0, 180), updated_at: new Date().toISOString() }).eq('user_id', USER);
@@ -332,12 +333,16 @@ async function executeCandidate(row, candidate, signal) {
 }
 function scheduleFeedRetry(ws, reason) {
   if (stopped || (ws && publicSocket !== ws)) return;
+  if (publicPingTimer) { clearInterval(publicPingTimer); publicPingTimer = null; }
   publicSocket = null;
   feedConnectedAt = 0;
+  history.length = 0;
+  lastTickEpoch = 0;
   const delay = Math.min(30_000, 1_000 * (2 ** Math.min(feedRetryAttempt, 5)));
   feedRetryAttempt = Math.min(feedRetryAttempt + 1, 5);
   feedRetryAt = Date.now() + delay;
-  log('Public market feed disconnected; retry scheduled', delay + 'ms');
+  const closeInfo = ws?.readyState === WebSocket.CLOSED ? `close=${ws.closeCode || 'unknown'} reason=${String(ws.closeReason || '').slice(0, 60)}` : '';
+  log('Market data paused; retry scheduled', `${delay}ms${closeInfo ? ' · ' + closeInfo : ''}`);
   void recordProblem(reason);
   try { if (ws && ws.readyState !== WebSocket.CLOSED) ws.close(); } catch {}
 }
@@ -350,7 +355,16 @@ function startFeed() {
   ws.onopen = () => {
     if (publicSocket !== ws || stopped) return;
     feedConnectedAt = Date.now();
-    try { ws.send(JSON.stringify({ ticks: subscribedMarket, subscribe: 1 })); }
+    try {
+      ws.send(JSON.stringify({ ticks: subscribedMarket, subscribe: 1 }));
+      if (publicPingTimer) clearInterval(publicPingTimer);
+      publicPingTimer = setInterval(() => {
+        if (publicSocket !== ws || ws.readyState !== WebSocket.OPEN) return;
+        try { ws.send(JSON.stringify({ ping: 1 })); }
+        catch { scheduleFeedRetry(ws, 'Selected market feed keepalive failed; retry scheduled.'); }
+      }, 25_000);
+      log('Market data subscription opened', subscribedMarket);
+    }
     catch { scheduleFeedRetry(ws, 'Selected market feed subscription could not be sent; retry scheduled.'); }
   };
   ws.onmessage = event => {
@@ -364,7 +378,7 @@ function startFeed() {
     if (Date.now() - feedConnectedAt >= 15_000) feedRetryAttempt = 0;
     feedRetryAt = 0;
     lastTickEpoch = epoch; history.push({ symbol: subscribedMarket, epoch, quote, pip_size: pip }); if (history.length > HISTORY_SIZE) history.shift();
-    if (lastError) {
+    if (lastError.startsWith('Selected market feed') || lastError.startsWith('Malformed public tick') || lastError.startsWith('Deriv public feed')) {
       lastError = '';
       void db.from('quantum_demo_bot_control').update({ last_error: null, updated_at: new Date().toISOString() }).eq('user_id', USER);
     }
@@ -388,7 +402,10 @@ function startFeed() {
     })().catch(() => { void stopRun('Current 4.0 signal could not be evaluated safely.'); });
   };
   ws.onerror = () => scheduleFeedRetry(ws, 'Selected market feed disconnected; retry scheduled.');
-  ws.onclose = () => scheduleFeedRetry(ws, 'Selected market feed closed; retry scheduled.');
+  ws.onclose = event => {
+    if (ws === publicSocket) { ws.closeCode = event.code; ws.closeReason = event.reason; }
+    scheduleFeedRetry(ws, 'Market data paused; retry scheduled.');
+  };
 }
 async function poll() {
   if (stopped || busy) return;
