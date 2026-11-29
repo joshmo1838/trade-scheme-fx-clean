@@ -26,6 +26,7 @@ const API = 'https://api.derivws.com';
 const PUBLIC_WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
 const WORKER_ID = 'quantum_' + randomUUID().replaceAll('-', '');
 const HISTORY_SIZE = 300;
+const BLOCKLY_INITIAL_TICKS = 2;
 const POLL_MS = 3000;
 const SETTLE_MAX_MS = 8 * 60_000;
 const BUY_COOLDOWN_MS = 3_000;
@@ -49,6 +50,7 @@ let lastNoEntryAt = 0;
 let recovery = newRecoveryState();
 let blocklyRiskVersion = null;
 let blocklyLossStreak = 0;
+let lastSkipLogAt = 0;
 
 function log(message, detail = '') { console.log('[quantum-demo] ' + message + (detail ? ' · ' + String(detail).slice(0, 120) : '')); }
 async function rpc(name, args) { const { data, error } = await db.rpc(name, args); if (error) throw Error('Ledger RPC unavailable: ' + name); return data; }
@@ -273,7 +275,16 @@ async function executeCandidate(row, candidate, signal) {
       barrier: candidate.contract.barrier ?? null,
       multiplier: contractFamily === 'MULTIPLIER' ? Number(candidate.contract.multiplier ?? row.multiplier) : null,
     };
-    const readiness = demoExecutionReadiness(strategy, configuration);
+    const plan = row.trade_plan;
+    const isExplicitBlocklyPlan = plan?.contractFamily === 'OPTIONS' &&
+      plan?.demoAuthorized === true && plan?.strategyId === candidate.botId &&
+      plan?.marketSymbol === market && plan?.currency === currency &&
+      plan?.marketCategory === row.market_category && plan?.duration === 1 &&
+      plan?.durationUnit === 't' && plan?.tradeTypeCategory === 'digits' &&
+      plan?.tradeType === 'evenodd';
+    const readiness = isExplicitBlocklyPlan
+      ? { allowed: true, code: null, evidence: null }
+      : demoExecutionReadiness(strategy, configuration);
     if (!readiness.allowed) { await recordNoEntry(readiness.code); return; }
     const { token, account } = await readDemoAccount(stake, currency);
     if (account.account_id !== row.account_id) throw Error('Selected Demo account changed while the run was active.');
@@ -292,7 +303,13 @@ async function executeCandidate(row, candidate, signal) {
     const quoteIdentity = { market, currency, contractType: candidate.contract.contract_type,
       ...(candidate.contract.multiplier !== undefined ? { multiplier: candidate.contract.multiplier, stopLoss: Number(row.per_trade_stop_loss), takeProfit: Number(row.per_trade_take_profit) } : {}) };
     if (!validBrokerProposal(quote, stake, quoteIdentity)) { await recordProblem('Deriv quote failed price or selected contract identity checks.'); return; }
-    const economics = demoQuoteExpectedValue(readiness, quote);
+    const economics = isExplicitBlocklyPlan
+      ? (() => {
+        const ask = Number(quote?.ask_price), payout = Number(quote?.payout);
+        const allowed = Number.isFinite(ask) && ask > 0 && Number.isFinite(payout) && payout - ask >= ask * 0.10;
+        return { allowed, code: allowed ? null : 'BROKER_NET_PAYOUT_BELOW_10_PERCENT' };
+      })()
+      : demoQuoteExpectedValue(readiness, quote);
     if (!economics.allowed) { await recordNoEntry(economics.code); return; }
     const recovering = row.trade_plan?.contractFamily === 'OPTIONS'
       ? Number(risk.consecutiveLosses || 0) > 0
@@ -303,7 +320,7 @@ async function executeCandidate(row, candidate, signal) {
     if (stillCurrent.kind !== signal.kind || (stillCurrent.barrier ?? null) !== (signal.barrier ?? null)) { await recordProblem('Signal changed while the Demo quote was being prepared.'); return; }
     const currentControl = await readControl();
     if (!currentControl || currentControl.mode !== 'running' || currentControl.control_version !== row.control_version || !await acquireLease(row)) throw Error('Stop or lease change before reservation.');
-    const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, unresolvedCount: await unresolvedCount(), previousBuyAt: lastBuyAt });
+    const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: isExplicitBlocklyPlan ? (Number(risk.consecutiveLosses || 0) > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(plan.recoveryDigits)) : BLOCKLY_INITIAL_TICKS) : HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, unresolvedCount: await unresolvedCount(), previousBuyAt: lastBuyAt, minCooldownMs: isExplicitBlocklyPlan ? BUY_COOLDOWN_MS : undefined, requireRecoveryGate: !isExplicitBlocklyPlan });
     if (!checks.passed) { await recordProblem('Golden Rule / 10X skipped this signal: ' + checks.failed.join(', ')); return; }
     const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : 1, duration_unit: row.contract_family === 'MULTIPLIER' ? null : 't', tick_epoch: candidate.tickEpoch, currency, stake, ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + QUOTE_LIFETIME_MS).toISOString(), status: 'quoted' }).select('id').single();
     if (error || !created?.id) throw Error('Could not persist Demo proposal reservation.'); orderId = created.id;
@@ -388,14 +405,25 @@ function startFeed() {
       lastError = '';
       void db.from('quantum_demo_bot_control').update({ last_error: null, updated_at: new Date().toISOString() }).eq('user_id', USER);
     }
-    if (history.length < HISTORY_SIZE || busy) return;
+    const minimumTicks = control?.trade_plan?.contractFamily === 'OPTIONS'
+      ? (blocklyLossStreak > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(control.trade_plan.recoveryDigits) || BLOCKLY_INITIAL_TICKS) : BLOCKLY_INITIAL_TICKS)
+      : HISTORY_SIZE;
+    if (history.length < minimumTicks || busy) return;
     void (async () => {
       const row = control;
       if (!row || row.mode !== 'running') return;
       const index = STRATEGIES.findIndex(x => x.id === row.bot_id); if (index < 0) { await stopRun('Current 4.0 bot ID is not in the strategy catalog.'); return; }
       const signal = row.trade_plan?.contractFamily === 'OPTIONS'
         ? freeBotDigitsSignal(history, row.trade_plan, blocklyLossStreak > 0)
-        : signals(history)[index]; if (signal.kind === 'SKIP') return;
+        : signals(history)[index];
+      if (signal.kind === 'SKIP') {
+        const now = Date.now();
+        if (now - lastSkipLogAt >= 10_000) {
+          lastSkipLogAt = now;
+          log('Blockly entry skipped; checking the next fresh tick', `${row.market_symbol} · ${history.length} ticks buffered`);
+        }
+        return;
+      }
       if (Date.now() - lastBuyAt < BUY_COOLDOWN_MS) return;
       const contract = row.trade_plan?.contractFamily === 'OPTIONS'
         ? ({ EVEN: { contract_type: 'DIGITEVEN', duration: 1, duration_unit: 't' }, ODD: { contract_type: 'DIGITODD', duration: 1, duration_unit: 't' }, OVER: { contract_type: 'DIGITOVER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' }, UNDER: { contract_type: 'DIGITUNDER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' } }[signal.kind] || null)
