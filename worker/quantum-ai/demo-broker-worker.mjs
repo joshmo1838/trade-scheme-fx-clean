@@ -164,6 +164,9 @@ const DIGIT_STRATEGY_MODELS = new Set(['DIGIT_ANALYSIS','ODD_EVEN','SEQUENTIAL_A
 function signalForRun(row, history, index) {
   if (row.trade_plan?.contractFamily === 'OPTIONS') return freeBotDigitsSignal(history, row.trade_plan);
   const strategy = STRATEGIES[index];
+  // Strategy-start stores validated market/contract settings separately and leaves trade_plan empty.
+  // Regent Parity still needs the observed rate from its 300-tick sample for the Demo pilot gate.
+  if (strategy?.model === 'ODD_EVEN') return freeBotDigitsSignal(history, { strategyId: strategy.id });
   if (row.contract_family !== 'MULTIPLIER' && !DIGIT_STRATEGY_MODELS.has(strategy?.model)) return freeBotRiseFallSignal(history);
   return signals(history)[index];
 }
