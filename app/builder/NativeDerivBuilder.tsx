@@ -4,10 +4,10 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {STRATEGIES} from "@/lib/quantum/strategies";
 
 const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
-// Serve the editor from the same deployment as the workspace shell. The
-// separately hosted Vercel alias can briefly point at a different build and
-// leave the embedded app on its lazy-chunk loading screen.
-const cleanEditorUrl=`/?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
+// Keep the official Blockly editor on a separate origin so it cannot read
+// Trade Scheme cookies or account storage. Authenticated Demo execution stays
+// in the parent app and the server; only status and Blockly settings cross the bridge.
+const cleanEditorUrl=`${editorOrigin}/native-deriv/index.html?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const parityApi='/api/deriv/demo/v4/free-bots/control';
@@ -62,10 +62,11 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
    setMessage(note);
    frame.current?.contentWindow?.postMessage({
     source:'TSFX_TRADE_SCHEME_PARENT',type:'RUN_STATE',currency,
+    linkedDerivConnected:currency==='USD'||currency==='AUD',
     canRun:response.ok&&!!strategy?.id&&currency==='USD'&&data.controlsEnabled===true&&!active&&!busy&&Number(data.run?.restartCooldownSeconds||0)===0,
     running:!!sameBot,workerConnected:!!sameRun,message:note,
     activity:data.run?.botId===strategy?.id?data.run?.activity||[]:[],progress:data.run?.botId===strategy?.id?data.run?.progress||null:null,
-   },'*');
+   },editorOrigin);
   } catch {
    setStatus(null);
    setMessage('Could not verify the selected Demo account.');
