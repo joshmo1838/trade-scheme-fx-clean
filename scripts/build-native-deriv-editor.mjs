@@ -410,7 +410,8 @@ const safetyShim = `<script>
       const accessibleTitle = strategyId ? runTitle : "Open a current Trade Scheme FX bot to load its supported strategy in Blockly.";
       if (run.title !== accessibleTitle) run.title = accessibleTitle;
       const text = run.querySelector("span");
-      const label = !strategyId ? "Choose a bot" : runState.running ? "Stop Demo" : parityWorkspace ? "Demo unavailable" : emptyWorkspace ? "Add blocks" : runState.canRun ? (supportedPlan ? "Run Demo" : "Preparing Blocks") : "Demo unavailable";
+      // Keep the editor button caption aligned with the video; validation only controls whether it is enabled.
+      const label = runState.running ? "Stop" : "Run";
       if (text && text.textContent !== label) text.textContent = label;
     }
     document.querySelectorAll('a[href*="oauth"], a[href*="authorize"]').forEach(link => {
