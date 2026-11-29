@@ -8,7 +8,7 @@ const cleanEditorUrl=`${editorOrigin}/?native_deriv=1&tsfx_video_workspace=1&tsf
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
-type DemoActivity={id:string;signalKind:string;marketSymbol:string;contractType:string;stake:number;status:string;createdAt:string;buyRequestedAt:string|null;openedAt:string|null;settledAt:string|null;contractId:string|null;buyTransactionId:string|null;buyPrice:number|null;sellPrice:number|null;payout:number|null;profit:number|null;entrySpot:number|null;exitSpot:number|null;executionMs:number|null;settlementMs:number|null};
+type DemoActivity={id:string;signalKind:string;marketSymbol:string;contractType:string;stake:number;status:string;createdAt:string;buyRequestedAt:string|null;openedAt:string|null;settledAt:string|null;contractId:string|null;buyTransactionId:string|null;buyPrice:number|null;sellPrice:number|null;payout:number|null;profit:number|null;entrySpot:number|null;exitSpot:number|null;executionMs:number|null;pendingMs:number|null;settlementMs:number|null};
 type DemoProgress={tradesAttempted:number;pending:number;completed:number;wins:number;losses:number;netVirtualProfit:number;totalStake:number;totalPayout:number};
 type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|null;run?:{desiredState:string;observedState:string;version:number;botId:string;workerConnected:boolean;lastError:string|null;restartCooldownSeconds:number;updatedAt?:string;progress?:DemoProgress;activity?:DemoActivity[]}|null;code?:string};
 
@@ -59,7 +59,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
     source:'TSFX_TRADE_SCHEME_PARENT',type:'RUN_STATE',currency,
     canRun:response.ok&&!!strategy?.id&&currency==='USD'&&data.controlsEnabled===true&&!active&&!busy&&Number(data.run?.restartCooldownSeconds||0)===0,
     running:!!sameBot,workerConnected:!!sameRun,message:note,
-    activity:data.run?.activity||[],progress:data.run?.progress||null,
+    activity:data.run?.botId===strategy?.id?data.run?.activity||[]:[],progress:data.run?.botId===strategy?.id?data.run?.progress||null:null,
    },'*');
   } catch {
    setStatus(null);
