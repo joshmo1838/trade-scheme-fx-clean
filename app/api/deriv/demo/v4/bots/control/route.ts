@@ -75,6 +75,7 @@ export async function GET(request:NextRequest){
    buyPrice:x.buy_price===null?null:Number(x.buy_price),sellPrice:x.sell_price===null?null:Number(x.sell_price),
    entrySpot:x.entry_spot===null?null:Number(x.entry_spot),exitSpot:x.exit_spot===null?null:Number(x.exit_spot),
    executionMs:x.buy_requested_at&&x.opened_at?Math.max(0,new Date(x.opened_at).getTime()-new Date(x.buy_requested_at).getTime()):null,
+   pendingMs:x.buy_requested_at&&!x.opened_at?Math.max(0,Date.now()-new Date(x.buy_requested_at).getTime()):null,
    settlementMs:x.opened_at&&x.settled_at?Math.max(0,new Date(x.settled_at).getTime()-new Date(x.opened_at).getTime()):null,
    profit:x.profit===null?null:Number(x.profit),
   }));
