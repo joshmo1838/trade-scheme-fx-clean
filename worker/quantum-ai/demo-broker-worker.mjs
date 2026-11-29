@@ -29,7 +29,6 @@ const WORKER_ID = 'quantum_' + randomUUID().replaceAll('-', '');
 const HISTORY_SIZE = QUANTUM_DEMO_HISTORY_SIZE;
 const BLOCKLY_INITIAL_TICKS = 2;
 const POLL_MS = 3000;
-const SETTLE_MAX_MS = 8 * 60_000;
 const BUY_COOLDOWN_MS = 3_000;
 const QUOTE_LIFETIME_MS = 7_000;
 const history = [];
@@ -111,14 +110,18 @@ async function openDemoSession(token, accountId) {
   const request = (type, body, timeout = 8000) => { if (closed || ws.readyState !== WebSocket.OPEN) return Promise.reject(Error('Demo session is closed.')); const id = ++requestId; return new Promise((resolve, reject) => { const timer = setTimeout(() => { pending.delete(id); reject(Error(type + ' timed out.')); }, timeout); pending.set(id, { type, resolve, reject, timer }); try { ws.send(JSON.stringify({ ...body, req_id: id })); } catch { clearTimeout(timer); pending.delete(id); reject(Error('Could not send Deriv request.')); } }); };
   return { accountId, request, isOpen: () => !closed && ws.readyState === WebSocket.OPEN, close: () => { closed = true; failPending(); try { ws.close(); } catch {} } };
 }
-async function unresolvedCount() {
+async function activeOrderState() {
   const [quantum, demo, legacy] = await Promise.all([
-    db.from('quantum_demo_bot_orders').select('id', { count: 'exact', head: true }).eq('user_id', USER).in('status', ['reserved','buy_unknown','open']),
+    db.from('quantum_demo_bot_orders').select('status', { count: 'exact' }).eq('user_id', USER).in('status', ['reserved','buy_unknown','open']),
     db.from('deriv_demo_orders').select('id', { count: 'exact', head: true }).eq('user_id', USER).in('status', ['reserved','buy_unknown','open']),
     db.from('senfx_demo_bot_orders').select('id', { count: 'exact', head: true }).eq('user_id', USER).in('status', ['reserved','buy_unknown','open']),
   ]);
-  if ([quantum,demo,legacy].some(x => x.error || !Number.isInteger(x.count))) throw Error('Shared Demo order ledger cannot be verified.');
-  return quantum.count + demo.count + legacy.count;
+  if ([quantum,demo,legacy].some(x => x.error || !Number.isInteger(x.count)) || (quantum.data || []).length !== quantum.count) throw Error('Shared Demo order ledger cannot be verified.');
+  const rows = quantum.data || [];
+  const open = rows.filter(x => x.status === 'open').length;
+  const reserved = rows.filter(x => x.status === 'reserved').length;
+  const buyUnknown = rows.filter(x => x.status === 'buy_unknown').length;
+  return { open, reserved, buyUnknown, foreignActive: demo.count + legacy.count, total: quantum.count + demo.count + legacy.count };
 }
 async function cancelUnattemptedReservation(orderId) {
   const { data, error } = await db.from('quantum_demo_bot_orders')
@@ -192,8 +195,7 @@ async function recordVerifiedFinalSpots(orderId, final) {
   if (error) log('Final contract spots were not added to the activity ledger', String(error.message || 'database update failed'));
 }
 async function settleContract(session, orderId, purchase, contract, stake) {
-  const started = Date.now();
-  while (Date.now() - started < SETTLE_MAX_MS) {
+  try {
     const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: Number(purchase.contractId) }, 10_000);
     const expected = { market: control?.market_symbol || 'R_100', contractType: contract.contract_type, currency: control?.currency || 'USD', accountId: control?.account_id };
     await recordVerifiedEntrySpot(orderId, reply?.proposal_open_contract, purchase, expected);
@@ -207,9 +209,12 @@ async function settleContract(session, orderId, purchase, contract, stake) {
       return result;
     }
     if (reply?.proposal_open_contract?.is_sold) throw Error('Final Deriv contract did not match the reserved order.');
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    log('Deriv Demo contract remains open; keeping it pending while scanning continues', purchase.contractId);
+    return { settled: false, contractId: purchase.contractId };
+  } catch (error) {
+    log('Deriv settlement check failed; confirmed contract remains pending', purchase.contractId);
+    return { settled: false, contractId: purchase.contractId, checkError: error instanceof Error ? error.message : 'status unavailable' };
   }
-  throw Error('Deriv contract has not settled; reconcile it before another purchase.');
 }
 async function reconcilePendingOrders() {
   const { data: rows, error } = await db.from('quantum_demo_bot_orders').select('id,account_id,control_version,bot_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,buy_price,buy_transaction_id,contract_id,buy_requested_at,status').eq('user_id', USER).in('status', ['buy_unknown','open']).order('created_at', { ascending: true }).limit(2);
@@ -347,7 +352,8 @@ async function executeCandidate(row, candidate, signal) {
     if (stillCurrent.kind !== signal.kind || (stillCurrent.barrier ?? null) !== (signal.barrier ?? null)) { await recordProblem('Signal changed while the Demo quote was being prepared.'); return; }
     const currentControl = await readControl();
     if (!currentControl || currentControl.mode !== 'running' || currentControl.control_version !== row.control_version || !await acquireLease(row)) throw Error('Stop or lease change before reservation.');
-    const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: isExplicitBlocklyPlan ? (Number(risk.consecutiveLosses || 0) > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(plan.recoveryDigits)) : BLOCKLY_INITIAL_TICKS) : HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, unresolvedCount: await unresolvedCount(), previousBuyAt: lastBuyAt, minCooldownMs: isExplicitBlocklyPlan ? BUY_COOLDOWN_MS : undefined, requireRecoveryGate: !isExplicitBlocklyPlan });
+    const orderState = await activeOrderState();
+    const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: isExplicitBlocklyPlan ? (Number(risk.consecutiveLosses || 0) > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(plan.recoveryDigits)) : BLOCKLY_INITIAL_TICKS) : HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, openOrderCount: orderState.open, ambiguousOrderCount: orderState.reserved + orderState.buyUnknown + orderState.foreignActive, previousBuyAt: lastBuyAt, minCooldownMs: BUY_COOLDOWN_MS, requireRecoveryGate: !isExplicitBlocklyPlan });
     if (!checks.passed) { await recordProblem('Golden Rule / 10X skipped this signal: ' + checks.failed.join(', ')); return; }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
     const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : Number(candidate.contract.duration ?? 1), duration_unit: row.contract_family === 'MULTIPLIER' ? null : String(candidate.contract.duration_unit || 't'), tick_epoch: candidate.tickEpoch, currency, stake, ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + QUOTE_LIFETIME_MS).toISOString(), status: 'quoted' }).select('id').single();
@@ -358,8 +364,8 @@ async function executeCandidate(row, candidate, signal) {
       await cancelUnattemptedReservation(orderId); orderId = null;
       await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return;
     }
-    const owned = await acquireLease(row); const unresolved = await unresolvedCount();
-    const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: owned, accountVerified: isVerifiedDemoAccount(account, account.account_id, stake, currency), proposalVerified: validBrokerProposal(quote, stake, quoteIdentity) && quoteAt + QUOTE_LIFETIME_MS > Date.now(), unresolvedOrders: unresolved });
+    const owned = await acquireLease(row); const orderStateAtPurchase = await activeOrderState();
+    const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: owned, accountVerified: isVerifiedDemoAccount(account, account.account_id, stake, currency), proposalVerified: validBrokerProposal(quote, stake, quoteIdentity) && quoteAt + QUOTE_LIFETIME_MS > Date.now(), openOrders: orderStateAtPurchase.open, reservedOrders: orderStateAtPurchase.reserved, buyUnknownOrders: orderStateAtPurchase.buyUnknown, foreignActiveOrders: orderStateAtPurchase.foreignActive });
     if (!allowed || Date.now() - quoteAt > QUOTE_LIFETIME_MS) throw Error('Final Demo purchase gate failed or quote expired.');
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
       await cancelUnattemptedReservation(orderId); orderId = null;
@@ -376,9 +382,9 @@ async function executeCandidate(row, candidate, signal) {
     const { data: opened, error: openError } = await db.from('quantum_demo_bot_orders').update({ status: 'open', contract_id: purchase.contractId, buy_transaction_id: purchase.buyTransactionId, buy_price: purchase.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', orderId).eq('status', 'buy_unknown').select('id').maybeSingle();
     if (openError || !opened) throw Error('Broker purchase confirmed but ledger update failed; no retry.');
     const settlement = await settleContract(trading, orderId, purchase, candidate.contract, stake);
-    if (row.trade_plan?.contractFamily === 'OPTIONS') blocklyLossStreak = Number(settlement.profit) < 0 ? blocklyLossStreak + 1 : 0;
+    if (settlement.settled && row.trade_plan?.contractFamily === 'OPTIONS') blocklyLossStreak = Number(settlement.profit) < 0 ? blocklyLossStreak + 1 : 0;
     lastBuyAt = Date.now(); lastError = '';
-    if (Number(settlement.sessionProfit) >= Number(row.session_take_profit) || Number(settlement.sessionProfit) <= -Number(row.session_stop_loss)) log('Session risk limit reached; run stopped.');
+    if (settlement.settled && (Number(settlement.sessionProfit) >= Number(row.session_take_profit) || Number(settlement.sessionProfit) <= -Number(row.session_stop_loss))) log('Session risk limit reached; run stopped.');
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Demo execution error.';
     if (!marked && !sentBuy && /worker lease|lease change/i.test(reason)) {
@@ -514,8 +520,11 @@ async function poll() {
       blocklyRiskVersion = row.control_version;
     }
     control = row;
-    if (await unresolvedCount() > 0) {
-      await recordProblem('A Demo order is still unresolved; no new purchase will be permitted until reconciliation completes.');
+    const orderState = await activeOrderState();
+    if (orderState.reserved > 0 || orderState.buyUnknown > 0 || orderState.foreignActive > 0 || orderState.open > 1) {
+      await recordProblem(orderState.open > 1 && !orderState.reserved && !orderState.buyUnknown && !orderState.foreignActive
+        ? 'Two Demo contracts are pending; scanning will resume when one settles.'
+        : 'A reserved or uncertain Demo order is being reconciled; no duplicate purchase will be sent.');
       closeFeed(); return;
     }
     if (!publicSocket && Date.now() >= feedRetryAt) startFeed();

@@ -7,7 +7,7 @@ type Strategy={id:string;name:string;model:string;color:string;rule:string};
 type SignalRow={bot:string;decision:string;reason?:string};
 type ResearchPayload={feedFresh?:boolean;workerStopped?:boolean;bots?:SignalRow[]};
 type MarketSnapshot={updated_at:string;payload:ResearchPayload};
-type DemoStatus={ok?:boolean;controlsEnabled?:boolean;run?:{desiredState:string;observedState:string;version:number;botId:string;stake:number;sessionStopLoss:number;sessionTakeProfit:number;workerConnected:boolean;lastError:string|null;progress:{tradesAttempted:number;pending:number;completed:number;wins:number;losses:number;netVirtualProfit:number;latestContractId:string|null}|null;restartCooldownSeconds:number}|null};
+type DemoStatus={ok?:boolean;controlsEnabled?:boolean;run?:{desiredState:string;observedState:string;version:number;botId:string;stake:number;sessionStopLoss:number;sessionTakeProfit:number;workerConnected:boolean;lastError:string|null;progress:{tradesAttempted:number;pending:number;pendingContracts?:Array<{contractId:string|null;marketSymbol:string;stake:number;currency:string;openedAt:string|null}>;completed:number;wins:number;losses:number;netVirtualProfit:number;latestContractId:string|null}|null;restartCooldownSeconds:number}|null};
 
 const MARKETS=['R_10','R_25','R_50','R_75','R_100'];
 const CONTROL_API='/api/deriv/demo/v4/bots/control';
@@ -151,6 +151,7 @@ export default function PremiumBotWorkspace({strategy,onBack}:{strategy:Strategy
         </div>}
         {railTab==='Transactions'&&<div className={styles.ledgerContent}>
           <h3>Transactions</h3>
+          {progress?.pendingContracts?.map((contract,index)=><div className={styles.contractCard} key={`${contract.contractId||'pending'}-${index}`}><small>Pending Deriv Demo contract</small><strong>{contract.contractId||'Awaiting contract ID'}</strong><span>{contract.marketSymbol} · {'$'+Number(contract.stake).toFixed(2)} {contract.currency} · remains open at Deriv</span></div>)}
           {progress?.latestContractId?<div className={styles.contractCard}><small>Latest Deriv contract ID</small><strong>{progress.latestContractId}</strong><span>Settlement is recorded by the server Demo ledger.</span></div>:<p>No settled Demo contracts for this run yet.</p>}
           {progress&&<p>{progress.completed} settled · {progress.pending} open or reconciling</p>}
         </div>}
