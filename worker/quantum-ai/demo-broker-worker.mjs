@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { STRATEGIES } from '../../lib/quantum/strategy-catalog.mjs';
 import { signals } from '../../lib/quantum/research.ts';
 import { mapQuantumDemoSignal } from '../../lib/quantum/demo-contracts.mjs';
-import { freeBotDigitsSignal, freeBotMartingaleStake } from '../../lib/quantum/free-bot-digits-strategy.mjs';
+import { freeBotDigitsSignal, freeBotMartingaleStake, freeBotRiseFallSignal } from '../../lib/quantum/free-bot-digits-strategy.mjs';
 import { contractAvailabilityReason } from '../../lib/quantum/contract-availability.mjs';
 import { demoExecutionReadiness, demoQuoteExpectedValue } from '../../lib/quantum/demo-execution-eligibility.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
@@ -148,6 +148,13 @@ async function blocklyRiskStake(row) {
     return { allowed: false, code: 'SESSION_RISK_LIMIT_REACHED' };
   }
   return { ...result, consecutiveLosses: losses };
+}
+const DIGIT_STRATEGY_MODELS = new Set(['DIGIT_ANALYSIS','ODD_EVEN','SEQUENTIAL_ANALYSIS']);
+function signalForRun(row, history, strategyIndex) {
+  if (row.trade_plan?.contractFamily === 'OPTIONS') return freeBotDigitsSignal(history, row.trade_plan);
+  const strategy = STRATEGIES[strategyIndex];
+  if (row.contract_family !== 'MULTIPLIER' && !DIGIT_STRATEGY_MODELS.has(strategy?.model)) return freeBotRiseFallSignal(history);
+  return signals(history)[strategyIndex];
 }
 const numericContractSpot = value => {
   if (value === null || value === undefined || value === '') return null;
@@ -320,12 +327,7 @@ async function executeCandidate(row, candidate, signal) {
       })()
       : demoQuoteExpectedValue(readiness, quote);
     if (!economics.allowed) { await recordNoEntry(economics.code); return; }
-    const recovering = row.trade_plan?.contractFamily === 'OPTIONS'
-      ? Number(risk.consecutiveLosses || 0) > 0
-      : Number(recovery.consecutiveLosses || 0) > 0;
-    const stillCurrent = row.trade_plan?.contractFamily === 'OPTIONS'
-      ? freeBotDigitsSignal(history, row.trade_plan, recovering)
-      : signals(history)[STRATEGIES.findIndex(x => x.id === row.bot_id)];
+    const stillCurrent = signalForRun(row, history, STRATEGIES.findIndex(x => x.id === row.bot_id));
     if (stillCurrent.kind !== signal.kind || (stillCurrent.barrier ?? null) !== (signal.barrier ?? null)) { await recordProblem('Signal changed while the Demo quote was being prepared.'); return; }
     const currentControl = await readControl();
     if (!currentControl || currentControl.mode !== 'running' || currentControl.control_version !== row.control_version || !await acquireLease(row)) throw Error('Stop or lease change before reservation.');
@@ -434,9 +436,7 @@ function startFeed() {
       const row = control;
       if (!row || row.mode !== 'running') return;
       const index = STRATEGIES.findIndex(x => x.id === row.bot_id); if (index < 0) { await stopRun('Current 4.0 bot ID is not in the strategy catalog.'); return; }
-      const signal = row.trade_plan?.contractFamily === 'OPTIONS'
-        ? freeBotDigitsSignal(history, row.trade_plan)
-        : signals(history)[index];
+      const signal = signalForRun(row, history, index);
       if (signal.kind === 'SKIP') {
         const now = Date.now();
         if (now - lastSkipLogAt >= 10_000) {
@@ -445,7 +445,7 @@ function startFeed() {
         }
         return;
       }
-      log('Highest historical Blockly rate selected', `${signal.kind} · ${signal.historicalPercent.toFixed(1)}% from latest ${signal.sampleSize} ticks`);
+      if (Number.isFinite(signal.historicalPercent)) log('Highest 300-tick entry rate selected', `${signal.kind} · ${signal.historicalPercent.toFixed(1)}% from last ${signal.sampleSize} ticks`);
       if (Date.now() - lastBuyAt < BUY_COOLDOWN_MS) return;
       const contract = row.trade_plan?.contractFamily === 'OPTIONS'
         ? ({ EVEN: { contract_type: 'DIGITEVEN', duration: 1, duration_unit: 't' }, ODD: { contract_type: 'DIGITODD', duration: 1, duration_unit: 't' }, OVER: { contract_type: 'DIGITOVER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' }, UNDER: { contract_type: 'DIGITUNDER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' } }[signal.kind] || null)
