@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
+import {useRouter,useSearchParams} from 'next/navigation';
+import NativeDerivBuilder from '@/app/builder/NativeDerivBuilder';
+import {STRATEGIES} from '@/lib/quantum/strategies';
 import type {CSSProperties} from 'react';
 import QuantumLiveCharts from './QuantumLiveCharts';
 import QuantumBotCatalog from './QuantumBotCatalog';
@@ -53,27 +56,31 @@ function ToolLaunch({module}:{module:Exclude<WorkspaceModule,'Dashboard'|'Automa
 }
 
 export default function MasterWorkspace(){
+  const router=useRouter();
+  const searchParams=useSearchParams();
+  const strategyId=searchParams.get('senfx_strategy');
+  const selectedStrategy=STRATEGIES.find(item=>item.id===strategyId)||null;
+  useEffect(()=>{if(strategyId)setTab('Premium AI Bots');else if(searchParams.get('tool')==='builder')setTab('Bot Builder');},[strategyId,searchParams]);
   const [tab,setTab]=useState<WorkspaceModule>('Dashboard');
   const [orb,setOrb]=useState(false);
   const theme=themes[tab]||themes['Volt AI'];
   return <div className={styles.shell}>
     <nav className={styles.nav} aria-label="Trading tools">
       {modules.map(module=><button key={module} aria-pressed={tab===module} onClick={()=>{
-        if(module==='Bot Builder'){
-          window.location.assign('/builder');
-          return;
-        }
+        router.replace('/dashboard');
+        if(module==='Bot Builder'){router.replace('/dashboard?tool=builder');setTab(module);return;}
         setTab(module);
       }}>{module}</button>)}
     </nav>
-    <div className={styles.layout}>
+    <div className={selectedStrategy?styles.builderLayout:styles.layout}>
       <section className={styles.main} key={tab}>
-        <header><small>TRADE SCHEME FX / 4.0 WORKSPACE</small><h1>{tab}</h1></header>
-        {tab!=='Dashboard'&&tab!=='Bot Builder'&&<div className={styles.moduleHeader} style={{'--module-accent':theme.color} as CSSProperties}>
+        <header><small>TRADE SCHEME FX / 4.0 WORKSPACE</small><h1>{selectedStrategy?selectedStrategy.name:tab}</h1></header>
+        {selectedStrategy&&<NativeDerivBuilder embedded key={selectedStrategy.id} onBack={()=>{router.replace('/dashboard');setTab('Premium AI Bots');}}/>}
+        {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&<div} className={styles.moduleHeader} style={{'--module-accent':theme.color} as CSSProperties}>
           <ModuleArt name={tab}/><div><small>TRADE SCHEME FX · TOOL WORKSPACE</small><h2>{tab}</h2><p>{theme.description}</p></div>
         </div>}
 
-        {tab==='Dashboard'&&<>
+        {!selectedStrategy&&tab==='Dashboard'&&<>
           <div className={styles.hero}>
             <div className={styles.wave} aria-hidden="true"/><div className={styles.waveTwo} aria-hidden="true"/>
             <div className={styles.marketArt} aria-hidden="true">{Array.from({length:32},(_,i)=><i key={i} className={i%5===1||i%5===2?styles.down:styles.up} style={{left:`${i*3.2}%`,bottom:`${18+i*1.35+Math.sin(i*.65)*15}%`,height:`${18+(i*17)%48}px`,animationDelay:`${-i*.23}s`}}/>)}</div>
@@ -91,26 +98,26 @@ export default function MasterWorkspace(){
           </div>
         </>}
 
-        {tab==='Bot Builder'&&<>
+        {!selectedStrategy&&tab==='Bot Builder'&&<>
           <p className={styles.muted}>Official Deriv Blockly, pinned to the repository revision. Select a current 4.0 strategy from Premium AI Bots to open its reference in the editor. Broker networking is isolated and Run remains disabled.</p>
           <div className={styles.notice} role="note">Demo execution remains in the existing SENFX controls. Real-money trading is disabled.</div>
           <p><button type="button" onClick={()=>setTab('Premium AI Bots')}>Browse current 4.0 strategy bots ↗</button></p>
           <iframe title="Official Deriv Blockly Bot Builder" src="/native-deriv/index.html#bot_builder" sandbox="allow-scripts allow-downloads" referrerPolicy="no-referrer" className={styles.builderFrame}/>
         </>}
 
-        {tab==='Premium AI Bots'&&<QuantumBotCatalog premium/>}
-        {tab==='Free Bots'&&<QuantumBotCatalog/>}
+        {!selectedStrategy&&tab==='Premium AI Bots'&&<QuantumBotCatalog premium/>}
+        {!selectedStrategy&&tab==='Free Bots'&&<QuantumBotCatalog/>}
 
-        {tab==='Automated'&&<><QuantumBotCatalog/><QuantumLiveCharts/></>}
-        {tab==='Charts'&&<><div className={styles.chartFrame}><LiveCandleChart embedded/></div><QuantumLiveCharts/></>}
-        {tab!=='Dashboard'&&tab!=='Bot Builder'&&tab!=='Automated'&&tab!=='Charts'&&tab!=='Premium AI Bots'&&tab!=='Free Bots'&&<ToolLaunch module={tab}/>}
+        {!selectedStrategy&&tab==='Automated'&&<><QuantumBotCatalog/><QuantumLiveCharts/></>}
+        {!selectedStrategy&&tab==='Charts'&&<><div className={styles.chartFrame}><LiveCandleChart embedded/></div><QuantumLiveCharts/></>}
+        {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&tab!=='Automated'&&tab!=='Charts'&&tab!=='Premium AI Bots'&&tab!=='Free Bots'&&<ToolLaunch module={tab}/>}
       </section>
-      <aside className={styles.side}>
+      {!selectedStrategy&&<aside className={styles.side}>
         <h3>Session</h3><p>Current 4.0 strategy references are available in the bot library and Deriv Blockly. Demo execution remains separate.</p>
         <Link href="/bot-library">Open current 4.0 bot library</Link>
         <Link href="/strategy-library">Open 100 Strategy Research Library</Link>
         <p className={styles.sideSafety}>Real-money trading is disabled. Research tools do not place orders.</p>
-      </aside>
+      </aside>}
     </div>
     {orb&&<div className={styles.assistant}><h3>AI Market Scanner</h3><p>Research and public-market indicators.</p><Link href="/ai-scanner">Open market analysis ↗</Link><button onClick={()=>setOrb(false)}>Close</button></div>}
     <button className={styles.orb} aria-label="Open AI scanner" aria-expanded={orb} onClick={()=>setOrb(value=>!value)}><span className={styles.aiOrbit}/><span className={styles.aiOrbit}/><span className={styles.aiCenter}>✦<small>AI</small></span></button>
