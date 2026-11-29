@@ -129,14 +129,17 @@ const patchVendorStartup = async () => {
     appContent = appContent.replace(symbolsAnchor, symbolsReplacement);
   }
   if (!appContent.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V2")) {
-    const fallbackPattern = /        const fallback = window\\.setTimeout\\(\\(\\) => \\{[\\s\\S]*?        \\}, 8000\\);/;
-    if (!fallbackPattern.test(appContent)) throw new Error("Deriv Blockly startup fallback block changed; update the startup recovery patch.");
-    appContent = appContent.replace(fallbackPattern, `        const fallback = window.setTimeout(() => {
+    const fallbackStart = appContent.indexOf("        const fallback = window.setTimeout(() => {");
+    const fallbackEndMarker = "        }, 8000);";
+    const fallbackEnd = appContent.indexOf(fallbackEndMarker, fallbackStart);
+    if (fallbackStart < 0 || fallbackEnd < 0) throw new Error("Deriv Blockly startup fallback block changed; update the startup recovery patch.");
+    const recoverableFallback = `        const fallback = window.setTimeout(() => {
             console.info("TSFX_BLOCKLY_STARTUP_FALLBACK_V2: always clear the editor loading screen.");
             try { initializeStoresOnce(); }
             catch (error) { console.error("Blockly startup initialization failed; showing the editor shell.", error); }
             finally { setIsLoading(false); }
-        }, 8000);`);
+        }, 8000);`;
+    appContent = appContent.slice(0, fallbackStart) + recoverableFallback + appContent.slice(fallbackEnd + fallbackEndMarker.length);
   }
   await writeFile(appContentPath, appContent);
 
