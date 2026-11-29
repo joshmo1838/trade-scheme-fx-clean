@@ -56,6 +56,8 @@ test('worker, route and database migration bind Demo account, version, bot, stak
   assert.match(worker,/quantum_demo_reserve/);
   assert.match(worker,/quantum_demo_mark_attempt/);
   assert.match(worker,/proposal_open_contract/);
+  assert.match(worker,/ticks_history: subscribedMarket, end: 'latest', count: HISTORY_SIZE, style: 'ticks', subscribe: 1/);
+  assert.match(worker,/isWithinEntryWindow\(candidate\.tickEpoch/);
   assert.match(worker,/const market = row\.market_symbol/);
   assert.match(worker,/contract_type: candidate\.contract\.contract_type, multiplier: candidate\.contract\.multiplier/);
   assert.match(worker,/limit_order: \{ stop_loss: Number\(row\.per_trade_stop_loss\), take_profit: Number\(row\.per_trade_take_profit\) \}/);
