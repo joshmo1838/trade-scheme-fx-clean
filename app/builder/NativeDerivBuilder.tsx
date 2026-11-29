@@ -81,6 +81,15 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
   return()=>{live=false;clearInterval(timer);};
  },[]);
 
+ const reconcileAttempted=useRef(new Set<string>());
+ const unresolvedKey=(status?.run?.activity||[]).filter(order=>order.status==='open'||order.status==='buy_unknown').map(order=>order.id).sort().join('|');
+ useEffect(()=>{
+  if(!unresolvedKey||reconcileAttempted.current.has(unresolvedKey))return;
+  reconcileAttempted.current.add(unresolvedKey);
+  void fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reconcile'})})
+   .then(()=>refresh()).catch(()=>undefined);
+ },[unresolvedKey,refresh]);
+
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2000);return()=>clearInterval(timer);},[refresh]);
 
  useEffect(()=>{

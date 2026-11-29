@@ -2,9 +2,10 @@ import {NextRequest,NextResponse} from 'next/server';
 import {createClient} from '@/lib/supabase/server';
 import {createClient as createAdminClient, type SupabaseClient} from '@supabase/supabase-js';
 import {isAuthorizedDemoPilot} from '@/lib/deriv/demo-account-allowlist.mjs';
-import {getDerivDemoContext,safeDemoError} from '@/lib/deriv/demo-server';
+import {getDerivDemoContext,openDerivDemoSession,safeDemoError} from '@/lib/deriv/demo-server';
 import {STRATEGIES} from '@/lib/quantum/strategy-catalog.mjs';
 import {normalizeBlocklyExecutionPlan} from '@/lib/quantum/blockly-execution-plan.mjs';
+import {verifiedFinalContract} from '@/lib/quantum/demo-worker-safety.mjs';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -93,11 +94,94 @@ export async function POST(request:NextRequest){
   if(request.headers.get('origin')!==request.nextUrl.origin)return rejectControl('SAME_ORIGIN_REQUIRED');
   const raw=await request.text();if(raw.length>2048)return rejectControl('CONTROL_REQUEST_TOO_LARGE',400);
   let body:Record<string,unknown>;try{body=JSON.parse(raw);}catch{return rejectControl('INVALID_JSON',400);}
-  if(!body||typeof body!=='object'||Array.isArray(body)||!['start','stop'].includes(String(body.action)))return rejectControl('UNKNOWN_CONTROL_ACTION',400);
+  if(!body||typeof body!=='object'||Array.isArray(body)||!['start','stop','reconcile'].includes(String(body.action)))return rejectControl('UNKNOWN_CONTROL_ACTION',400);
   console.info('[quantum-demo-control] command received',{action:String(body.action),hasBlocklySettings:body.strategySettings!==undefined,hasLegacyPlan:body.tradePlan!==undefined});
   const {userId,db,failureCode}=await serverContext();if(!userId||!db){const code=failureCode||'SIGNED_IN_DEMO_PILOT_REQUIRED';return rejectControl(code,code==='SIGNED_IN_REQUIRED'?401:403);}
   const {data:current,error:readError}=await db.from('quantum_demo_bot_control').select('account_id,control_version').eq('user_id',userId).maybeSingle();
   if(readError)return rejectControl('QUANTUM_DEMO_SCHEMA_NOT_RELEASED',503);
+
+  if(body.action==='reconcile'){
+   const context=await getDerivDemoContext();
+   if(context.user.id!==userId||context.account.account_type!=='demo')return rejectControl('VERIFIED_DEMO_ACCOUNT_REQUIRED',403);
+   if(!current||current.account_id!==context.account.account_id)return rejectControl('DEMO_ACCOUNT_CHANGED',409);
+   const {data:pendingOrders,error:ordersError}=await db.from('quantum_demo_bot_orders')
+    .select('id,account_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,status')
+    .eq('user_id',userId).eq('account_id',context.account.account_id).in('status',['buy_unknown','open'])
+    .order('created_at',{ascending:true}).limit(2);
+   if(ordersError)return rejectControl('DEMO_RECONCILIATION_LEDGER_UNAVAILABLE',503);
+   if(!pendingOrders?.length)return NextResponse.json({ok:true,reconciled:0,pending:0,brokerOrderPlaced:false},{headers:noStore});
+   const session=await openDerivDemoSession(context);
+   let reconciled=0,pending=pendingOrders.length;
+   try{
+    for(const order of pendingOrders){
+     let candidates:Array<{contract:any;contractId:string;buyTransactionId:string;buyPrice:number}>=[];
+     if(order.status==='open'){
+      if(!order.contract_id||!order.buy_transaction_id)continue;
+      const reply=await session.request<any>('proposal_open_contract',{proposal_open_contract:1,contract_id:Number(order.contract_id)},10000);
+      const contract=reply?.proposal_open_contract;
+      candidates=[{contract,contractId:String(order.contract_id),buyTransactionId:String(order.buy_transaction_id),buyPrice:Number(order.buy_price)}];
+     }else{
+      if(!order.buy_requested_at)continue;
+      const from=Math.max(0,Math.floor(new Date(order.buy_requested_at).getTime()/1000)-5);
+      const statement=await session.request<any>('statement',{statement:1,action_type:'buy',date_from:from,date_to:Math.floor(Date.now()/1000),description:1,limit:999},12000);
+      const matches=(statement?.statement?.transactions||[]).filter((item:any)=>
+       item.action_type==='buy'&&Number.isSafeInteger(item.contract_id)&&Number.isSafeInteger(item.transaction_id)&&
+       Math.abs(Math.abs(Number(item.amount))-Number(order.stake))<0.011&&Number(item.transaction_time)>=from&&
+       typeof item.shortcode==='string'&&item.shortcode.startsWith(`${order.contract_type}_${order.market_symbol}_`)).slice(0,5);
+      for(const item of matches){
+       const reply=await session.request<any>('proposal_open_contract',{proposal_open_contract:1,contract_id:item.contract_id},10000);
+       const contract=reply?.proposal_open_contract,buyPrice=Number(contract?.buy_price);
+       if(String(contract?.contract_id)!==String(item.contract_id)||String(contract?.account_id)!==String(order.account_id)||
+        contract?.underlying_symbol!==order.market_symbol||contract?.contract_type!==order.contract_type||
+        contract?.currency!==(order.currency||'USD')||String(contract?.transaction_ids?.buy)!==String(item.transaction_id)||
+        !Number.isFinite(buyPrice)||buyPrice<=0||buyPrice>Number(order.stake)||
+        Math.abs(Math.abs(Number(item.amount))-buyPrice)>0.011||
+        (order.barrier!==null&&String(contract?.barrier??'')!==String(order.barrier))||
+        (order.multiplier!==null&&Number(contract?.multiplier)!==Number(order.multiplier)))continue;
+       candidates.push({contract,contractId:String(item.contract_id),buyTransactionId:String(item.transaction_id),buyPrice});
+      }
+     }
+     if(candidates.length!==1)continue;
+     const purchase=candidates[0],contract=purchase.contract;
+     const identityMatches=String(contract?.contract_id)===purchase.contractId&&
+      String(contract?.account_id)===String(order.account_id)&&contract?.underlying_symbol===order.market_symbol&&
+      contract?.contract_type===order.contract_type&&contract?.currency===(order.currency||'USD')&&
+      String(contract?.transaction_ids?.buy)===purchase.buyTransactionId&&
+      Number.isFinite(purchase.buyPrice)&&purchase.buyPrice>0&&purchase.buyPrice<=Number(order.stake);
+     if(!identityMatches)continue;
+     const expected={contractId:purchase.contractId,market:order.market_symbol,contractType:order.contract_type,
+      stake:Number(order.stake),currency:order.currency||'USD',accountId:order.account_id,buyTransactionId:purchase.buyTransactionId,
+      ...(order.barrier!==null?{barrier:order.barrier}:{}),...(order.multiplier!==null?{multiplier:Number(order.multiplier)}:{})};
+     const final=verifiedFinalContract(contract,expected);
+     if(final){
+      const {data:settlement,error:settlementError}=await db.rpc('quantum_demo_settle',{
+       p_user_id:userId,p_order_id:order.id,p_contract_id:final.contractId,p_tx_id:purchase.buyTransactionId,
+       p_status:final.finalStatus,p_buy:final.buyPrice,p_sell:final.sellPrice
+      });
+      if(settlementError)throw Error('Verified Demo settlement could not be recorded.');
+      if(settlement?.settled===true){
+       const spots:any={updated_at:new Date().toISOString()};
+       if(final.entrySpot!==null)spots.entry_spot=final.entrySpot;
+       if(final.exitSpot!==null)spots.exit_spot=final.exitSpot;
+       await db.from('quantum_demo_bot_orders').update(spots).eq('id',order.id).in('status',['won','lost','sold']);
+       reconciled++;pending--;continue;
+      }
+      const {data:latest}=await db.from('quantum_demo_bot_orders').select('status').eq('id',order.id).maybeSingle();
+      if(latest&&['won','lost','sold'].includes(latest.status)){reconciled++;pending--;}
+      continue;
+     }
+     if(order.status==='buy_unknown'){
+      const {data:opened,error:openError}=await db.from('quantum_demo_bot_orders').update({
+       status:'open',contract_id:purchase.contractId,buy_transaction_id:purchase.buyTransactionId,
+       buy_price:purchase.buyPrice,opened_at:new Date().toISOString(),updated_at:new Date().toISOString()
+      }).eq('id',order.id).eq('status','buy_unknown').select('id').maybeSingle();
+      if(openError)throw Error('Verified Demo purchase could not be recorded.');
+      if(opened?.id)reconciled++;
+     }
+    }
+   }finally{session.close();}
+   return NextResponse.json({ok:true,reconciled,pending,brokerOrderPlaced:false,message:pending?'The contract is still open or Deriv has not confirmed its final result. It remains protected from duplicate purchases.':'Verified Demo contracts were reconciled.'},{headers:noStore});
+  }
   if(body.action==='stop'){
    const {data,error}=await db.rpc('quantum_demo_control',{p_user_id:userId,p_account_id:current?.account_id||'',p_action:'stop',p_expected_version:null,p_bot_id:null,p_stake:null,p_stop_loss:null,p_take_profit:null});
    if(error||data?.ok!==true)return rejectControl('STOP_NOT_CONFIRMED',503);
