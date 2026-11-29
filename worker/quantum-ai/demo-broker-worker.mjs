@@ -136,14 +136,43 @@ async function blocklyRiskStake(row) {
   }
   return { ...result, consecutiveLosses: losses };
 }
+const numericContractSpot = value => {
+  if (value === null || value === undefined || value === '') return null;
+  const spot = Number(value); return Number.isFinite(spot) && spot >= 0 ? spot : null;
+};
+async function recordVerifiedEntrySpot(orderId, snapshot, purchase, expected) {
+  if (!snapshot || String(snapshot.contract_id) !== String(purchase.contractId) ||
+    String(snapshot.account_id) !== String(expected.accountId) ||
+    snapshot.underlying_symbol !== expected.market || snapshot.contract_type !== expected.contractType ||
+    snapshot.currency !== expected.currency ||
+    String(snapshot.transaction_ids?.buy) !== String(purchase.buyTransactionId) ||
+    Math.abs(Number(snapshot.buy_price) - Number(purchase.buyPrice)) > 0.011) return;
+  const entrySpot = numericContractSpot(snapshot.entry_spot);
+  if (entrySpot === null) return;
+  const { error } = await db.from('quantum_demo_bot_orders').update({ entry_spot: entrySpot, updated_at: new Date().toISOString() })
+    .eq('id', orderId).eq('status', 'open').is('entry_spot', null);
+  if (error) log('Entry spot was not added to the activity ledger', String(error.message || 'database update failed'));
+}
+async function recordVerifiedFinalSpots(orderId, final) {
+  const values = {};
+  if (final.entrySpot !== null) values.entry_spot = final.entrySpot;
+  if (final.exitSpot !== null) values.exit_spot = final.exitSpot;
+  if (!Object.keys(values).length) return;
+  values.updated_at = new Date().toISOString();
+  const { error } = await db.from('quantum_demo_bot_orders').update(values).eq('id', orderId);
+  if (error) log('Final contract spots were not added to the activity ledger', String(error.message || 'database update failed'));
+}
 async function settleContract(session, orderId, purchase, contract, stake) {
   const started = Date.now();
   while (Date.now() - started < SETTLE_MAX_MS) {
     const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: Number(purchase.contractId) }, 10_000);
-    const final = verifiedFinalContract(reply?.proposal_open_contract, { contractId: purchase.contractId, market: control?.market_symbol || 'R_100', contractType: contract.contract_type, stake, currency: control?.currency || 'USD', accountId: control?.account_id, buyTransactionId: purchase.buyTransactionId, ...(contract.barrier !== undefined ? { barrier: contract.barrier } : {}), ...(contract.multiplier !== undefined ? { multiplier: contract.multiplier } : {}) });
+    const expected = { market: control?.market_symbol || 'R_100', contractType: contract.contract_type, currency: control?.currency || 'USD', accountId: control?.account_id };
+    await recordVerifiedEntrySpot(orderId, reply?.proposal_open_contract, purchase, expected);
+    const final = verifiedFinalContract(reply?.proposal_open_contract, { contractId: purchase.contractId, ...expected, stake, buyTransactionId: purchase.buyTransactionId, ...(contract.barrier !== undefined ? { barrier: contract.barrier } : {}), ...(contract.multiplier !== undefined ? { multiplier: contract.multiplier } : {}) });
     if (final) {
       const result = await rpc('quantum_demo_settle', { p_user_id: USER, p_order_id: orderId, p_contract_id: final.contractId, p_tx_id: purchase.buyTransactionId, p_status: final.finalStatus, p_buy: final.buyPrice, p_sell: final.sellPrice });
       if (result?.settled !== true) throw Error('Deriv settlement could not be recorded; purchases remain blocked.');
+      await recordVerifiedFinalSpots(orderId, final);
       recovery = settleRecovery(recovery, { finalStatus: final.finalStatus, profit: final.profit, settledAt: Date.now() });
       log('Deriv Demo contract settled', final.finalStatus + ' · ' + final.contractId);
       return result;
@@ -196,15 +225,21 @@ async function reconcilePendingOrders() {
           if (final) {
             const result = await rpc('quantum_demo_settle', { p_user_id: USER, p_order_id: order.id, p_contract_id: final.contractId, p_tx_id: transaction.buyTransactionId, p_status: final.finalStatus, p_buy: final.buyPrice, p_sell: final.sellPrice });
             if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger.');
+            await recordVerifiedFinalSpots(order.id, final);
             log('Uncertain purchase reconciled and settled', final.contractId);
-          } else log('Uncertain purchase reconciled to an open contract', transaction.contractId);
+          } else {
+            await recordVerifiedEntrySpot(order.id, reply?.proposal_open_contract, transaction, { market: order.market_symbol, contractType: order.contract_type, currency: order.currency || 'USD', accountId: order.account_id });
+            log('Uncertain purchase reconciled to an open contract', transaction.contractId);
+          }
         } else {
           transaction = { contractId: String(order.contract_id), buyTransactionId: String(order.buy_transaction_id), buyPrice: Number(order.buy_price) };
           const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: Number(transaction.contractId) }, 10_000);
+          await recordVerifiedEntrySpot(order.id, reply?.proposal_open_contract, transaction, { market: order.market_symbol, contractType: order.contract_type, currency: order.currency || 'USD', accountId: order.account_id });
           const final = verifiedFinalContract(reply?.proposal_open_contract, { contractId: transaction.contractId, market: order.market_symbol, contractType: order.contract_type, stake: Number(order.stake), currency: order.currency || 'USD', accountId: order.account_id, buyTransactionId: transaction.buyTransactionId, ...(order.barrier !== null ? { barrier: order.barrier } : {}), ...(order.multiplier !== null ? { multiplier: Number(order.multiplier) } : {}) });
           if (final) {
             const result = await rpc('quantum_demo_settle', { p_user_id: USER, p_order_id: order.id, p_contract_id: final.contractId, p_tx_id: transaction.buyTransactionId, p_status: final.finalStatus, p_buy: final.buyPrice, p_sell: final.sellPrice });
             if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger.');
+            await recordVerifiedFinalSpots(order.id, final);
             log('Open Demo contract reconciled and settled', final.contractId);
           }
         }
