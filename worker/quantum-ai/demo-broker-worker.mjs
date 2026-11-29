@@ -435,7 +435,7 @@ function startFeed() {
       if (!row || row.mode !== 'running') return;
       const index = STRATEGIES.findIndex(x => x.id === row.bot_id); if (index < 0) { await stopRun('Current 4.0 bot ID is not in the strategy catalog.'); return; }
       const signal = row.trade_plan?.contractFamily === 'OPTIONS'
-        ? freeBotDigitsSignal(history, row.trade_plan, blocklyLossStreak > 0)
+        ? freeBotDigitsSignal(history, row.trade_plan)
         : signals(history)[index];
       if (signal.kind === 'SKIP') {
         const now = Date.now();
@@ -445,6 +445,7 @@ function startFeed() {
         }
         return;
       }
+      log('Highest historical Blockly rate selected', `${signal.kind} · ${signal.historicalPercent.toFixed(1)}% from latest ${signal.sampleSize} ticks`);
       if (Date.now() - lastBuyAt < BUY_COOLDOWN_MS) return;
       const contract = row.trade_plan?.contractFamily === 'OPTIONS'
         ? ({ EVEN: { contract_type: 'DIGITEVEN', duration: 1, duration_unit: 't' }, ODD: { contract_type: 'DIGITODD', duration: 1, duration_unit: 't' }, OVER: { contract_type: 'DIGITOVER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' }, UNDER: { contract_type: 'DIGITUNDER', barrier: String(signal.barrier), duration: 1, duration_unit: 't' } }[signal.kind] || null)
