@@ -59,6 +59,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
     :!currency?'Waiting for Trade Scheme to confirm the linked Demo account currency.'
     :currency!=='USD'?`This Blockly bot uses USD, but the selected Demo account is ${currency}. Select a USD Demo account.`
     :active?(sameBot?(sameRun?'Linked Deriv Demo · Trade Scheme worker scanning for a safe entry.':'Linked Deriv Demo · Trade Scheme worker starting.'):'Another bot is running; stop it first.')
+    :data.run?.lastError?.includes('No matching Deriv statement transaction')?'Trade Scheme is using the linked Deriv Demo account. This purchase is not confirmed in Deriv’s statement yet, so the order remains blocked for verification.'
     :data.run?.lastError||'Use the Deriv trade blocks and the Session Risk block, then run in virtual Demo.';
    setMessage(note);
    frame.current?.contentWindow?.postMessage({
