@@ -4,7 +4,10 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {STRATEGIES} from "@/lib/quantum/strategies";
 
 const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
-const cleanEditorUrl=`${editorOrigin}/?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
+// Serve the editor from the same deployment as the workspace shell. The
+// separately hosted Vercel alias can briefly point at a different build and
+// leave the embedded app on its lazy-chunk loading screen.
+const cleanEditorUrl=`/?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
@@ -82,7 +85,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
 
  useEffect(()=>{
   const onMessage=(event:MessageEvent)=>{
-   if(!trustedEditorOrigins.has(event.origin)||event.source!==frame.current?.contentWindow||event.data?.source!=='TSFX_BLOCKLY')return;
+   if((event.origin!==window.location.origin&&!trustedEditorOrigins.has(event.origin))||event.source!==frame.current?.contentWindow||event.data?.source!=='TSFX_BLOCKLY')return;
    const data=event.data;
    const d=data;
    if(data.type==='PLAN_ERROR'){
