@@ -73,7 +73,7 @@ export default function MasterWorkspace(){
     </nav>
     <div className={selectedStrategy?styles.builderLayout:styles.layout}>
       <section className={styles.main} key={tab}>
-        <header><small>TRADE SCHEME FX / 4.0 WORKSPACE</small><h1>{selectedStrategy?selectedStrategy.name:tab}</h1></header>
+        {!selectedStrategy&&<header><small>TRADE SCHEME FX / 4.0 WORKSPACE</small><h1>{tab}</h1></header>}
         {selectedStrategy&&<NativeDerivBuilder embedded key={selectedStrategy.id} onBack={()=>{router.replace('/dashboard');setTab('Premium AI Bots');}}/>}
         {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&<div className={styles.moduleHeader} style={{'--module-accent':theme.color} as CSSProperties}>
           <ModuleArt name={tab}/><div><small>TRADE SCHEME FX · TOOL WORKSPACE</small><h2>{tab}</h2><p>{theme.description}</p></div>
