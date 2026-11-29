@@ -16,13 +16,13 @@ if (!FLAGS.every(name => process.env[name] === 'true')) {
   process.exit(0);
 }
 const USER = process.env.DERIV_DEMO_PILOT_USER_ID || '';
-const URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const ENCRYPTION_KEY = (process.env.DERIV_TOKEN_ENCRYPTION_KEY || '').trim();
-if (!/^[0-9a-f-]{36}$/i.test(USER) || !URL || !KEY || !/^[0-9a-f]{64}$/i.test(ENCRYPTION_KEY)) throw Error('Quantum Demo worker private configuration unavailable.');
+if (!/^[0-9a-f-]{36}$/i.test(USER) || !SUPABASE_URL || !KEY || !/^[0-9a-f]{64}$/i.test(ENCRYPTION_KEY)) throw Error('Quantum Demo worker private configuration unavailable.');
 if (typeof WebSocket !== 'function') throw Error('Node 22+ WebSocket is required.');
 
-const db = createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = createClient(SUPABASE_URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 const API = 'https://api.derivws.com';
 const PUBLIC_WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
 const WORKER_ID = 'quantum_' + randomUUID().replaceAll('-', '');
