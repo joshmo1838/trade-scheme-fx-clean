@@ -113,8 +113,9 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
      BLOCKLY_DEMO_AUTHORIZATION_REQUIRED:'Check Virtual Demo only in the Blockly Session Risk block.',
      BLOCKLY_CONTRACT_DOES_NOT_MATCH_STRATEGY:'This trade type does not match the selected bot. Reload the bot to restore its matching Deriv blocks.',
     };
-    const note=planMessages[String(data.code)]||String(data.code||'Invalid Blockly settings.');
-    setMessage(note);if(embedded)setFeedback(note);
+    const code=String(data.code||'');
+    const note=code==='SELECT_CURRENT_BOT_FIRST'?'Choose a bot from the catalog before running.':planMessages[code]||code||'Invalid Blockly settings.';
+    setMessage(note);if(embedded&&code!=='SELECT_CURRENT_BOT_FIRST')setFeedback(note);
     return;
    }
    if(data.type!=='RUN'&&data.type!=='STOP')return;
