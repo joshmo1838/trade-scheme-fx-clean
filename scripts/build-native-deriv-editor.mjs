@@ -128,17 +128,15 @@ const patchVendorStartup = async () => {
     if (!appContent.includes(symbolsAnchor)) throw new Error("Deriv active-symbol initialization anchor changed; update the Blockly startup patch.");
     appContent = appContent.replace(symbolsAnchor, symbolsReplacement);
   }
-  const fallbackLog = 'console.info("TSFX_BLOCKLY_STARTUP_FALLBACK_V1: mounting Blockly without the isolated Deriv feed.");';
-  if (!appContent.includes(fallbackLog)) {
-    const fallbackAnchor = "        const fallback = window.setTimeout(() => {\n            initializeStoresOnce();";
-    if (!appContent.includes(fallbackAnchor)) throw new Error("Deriv Blockly startup fallback anchor changed; update the startup patch.");
-    appContent = appContent.replace(fallbackAnchor, `        const fallback = window.setTimeout(() => {\n            ${fallbackLog}\n            initializeStoresOnce();`);
-  }
   if (!appContent.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V2")) {
-    const blockingFallback = `        const fallback = window.setTimeout(() => {\n            ${fallbackLog}\n            initializeStoresOnce();\n            setIsLoading(false);\n        }, 8000);`;
-    const recoverableFallback = `        const fallback = window.setTimeout(() => {\n            console.info("TSFX_BLOCKLY_STARTUP_FALLBACK_V2: always clear the editor loading screen.");\n            try { initializeStoresOnce(); }\n            catch (error) { console.error("Blockly startup initialization failed; showing the editor shell.", error); }\n            finally { setIsLoading(false); }\n        }, 8000);`;
-    if (!appContent.includes(blockingFallback)) throw new Error("Recoverable Blockly startup fallback anchor changed.");
-    appContent = appContent.replace(blockingFallback, recoverableFallback);
+    const fallbackPattern = /        const fallback = window\\.setTimeout\\(\\(\\) => \\{[\\s\\S]*?        \\}, 8000\\);/;
+    if (!fallbackPattern.test(appContent)) throw new Error("Deriv Blockly startup fallback block changed; update the startup recovery patch.");
+    appContent = appContent.replace(fallbackPattern, `        const fallback = window.setTimeout(() => {
+            console.info("TSFX_BLOCKLY_STARTUP_FALLBACK_V2: always clear the editor loading screen.");
+            try { initializeStoresOnce(); }
+            catch (error) { console.error("Blockly startup initialization failed; showing the editor shell.", error); }
+            finally { setIsLoading(false); }
+        }, 8000);`);
   }
   await writeFile(appContentPath, appContent);
 
