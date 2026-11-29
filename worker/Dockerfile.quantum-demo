@@ -6,6 +6,7 @@ WORKDIR /opt/senfx
 COPY worker/package.json ./worker/package.json
 RUN cd worker && npm install --omit=dev --ignore-scripts --no-audit --no-fund
 COPY worker/quantum-ai/demo-broker-worker.mjs ./worker/quantum-ai/demo-broker-worker.mjs
+COPY worker/quantum-ai/tick-window.mjs ./worker/quantum-ai/tick-window.mjs
 COPY lib/quantum/strategy-catalog.mjs ./lib/quantum/strategy-catalog.mjs
 COPY lib/quantum/research.ts ./lib/quantum/research.ts
 COPY lib/quantum/strategies.ts ./lib/quantum/strategies.ts
