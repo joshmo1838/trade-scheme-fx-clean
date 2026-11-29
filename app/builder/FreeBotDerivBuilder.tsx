@@ -19,6 +19,14 @@ export default function NativeDerivBuilder({connectionStatus="Not connected"}:{c
  const [message,setMessage]=useState('Checking the selected Deriv Demo account…');
  const [demoCurrency,setDemoCurrency]=useState<"USD"|"AUD"|null>(null);
 
+ useEffect(()=>{
+  const params=new URLSearchParams(window.location.search);
+  const strategyId=params.get('senfx_strategy');
+  const selected=STRATEGIES.find(item=>item.id===strategyId)||null;
+  setStrategy(selected);
+  if(selected)setSrc(`/?native_deriv_free=1&senfx_scope=free&senfx_strategy=${encodeURIComponent(selected.id)}&tsfx_fresh=1&tsfx_new_bot=1#bot_builder`);
+ },[]);
+
  const refresh=useCallback(async()=>{
   try {
    const response=await fetch(api,{credentials:'same-origin',cache:'no-store'});
@@ -79,13 +87,14 @@ export default function NativeDerivBuilder({connectionStatus="Not connected"}:{c
      SESSION_STOP_LOSS_BELOW_STAKE:'Set the session stop loss at least as high as the base stake.',
      BLOCKLY_SESSION_TAKE_PROFIT_REQUIRED:'Set the take profit in the Blockly risk block.',
      BLOCKLY_DEMO_AUTHORIZATION_REQUIRED:'Check Virtual Demo only in the Blockly risk block.',
+     DEMO_RUN_NOT_READY:'Wait until the selected USD Demo account is ready and no other bot is running.',
     };
     setMessage(planMessages[String(data.code)]||String(data.code||'Invalid Blockly settings.'));
     return;
    }
    if(data.type!=='RUN'&&data.type!=='STOP')return;
    if(data.type==='RUN'&&(!strategy||data.plan?.strategyId!==strategy.id)){
-    setMessage('Select a current supported strategy before starting Demo. A new custom Blockly bot needs server validation first.');
+    setMessage('Select a current free bot before starting its Blockly Demo plan.');
     return;
    }
    if(data.type==='RUN'&&(!demoCurrency||data.plan?.currency!==demoCurrency)){
