@@ -146,6 +146,7 @@ async function recordVerifiedEntrySpot(orderId, snapshot, purchase, expected) {
     snapshot.underlying_symbol !== expected.market || snapshot.contract_type !== expected.contractType ||
     snapshot.currency !== expected.currency ||
     String(snapshot.transaction_ids?.buy) !== String(purchase.buyTransactionId) ||
+    !Number.isFinite(Number(snapshot.buy_price)) ||
     Math.abs(Number(snapshot.buy_price) - Number(purchase.buyPrice)) > 0.011) return;
   const entrySpot = numericContractSpot(snapshot.entry_spot);
   if (entrySpot === null) return;
