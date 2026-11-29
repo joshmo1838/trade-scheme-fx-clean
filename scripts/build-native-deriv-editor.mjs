@@ -54,6 +54,7 @@ try {
   const builtIndex = await readFile(path.join(destination, "index.html"), "utf8");
   const hasSessionRiskBootstrap = builtIndex.includes("TSFX_SESSION_RISK_BLOCK_V1");
   const hasLiveResultCounters = builtIndex.includes("TSFX_LIVE_RESULT_COUNTERS_V1");
+  const hasParentDerivConnection = builtIndex.includes("TSFX_PARENT_DERIV_CONNECTION_V1");
   const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
   const hasUsdCurrencyPatch = currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1");
   const clientStore = await readFile(path.join(source, "src/stores/client-store.ts"), "utf8");
@@ -63,7 +64,7 @@ try {
   const hasStaticEditorImports = appEntry.includes("TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1") && appRoot.includes("TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasLiveResultCounters || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasLiveResultCounters || !hasParentDerivConnection || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
 } catch {
   rebuild = true;
 }
@@ -262,7 +263,7 @@ const safetyShim = `<script>
     style.textContent = "@media(max-width:768px){.bot{--bot-content-height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px));--tab-content-height-mobile:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}.main{height:calc(var(--tsfx-mobile-vh,100dvh) - 60px)}.bot-builder{height:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}#scratch_div{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px))!important}.bot-builder .injectionDiv{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 164px))!important}}";
     (document.head || document.documentElement).appendChild(style);
   }
-  let runState = { canRun: false, running: false, workerConnected: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…", activity: [], progress: null };
+  let runState = { canRun: false, running: false, workerConnected: false, linkedDerivConnected: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…", activity: [], progress: null };
   let nativeStatusNodes = [];
   let nativeStatusLastSearchAt = 0;
   const syncNativeRunStatus = () => {
@@ -493,7 +494,9 @@ const safetyShim = `<script>
       canRun: event.data.canRun === true,
       running: event.data.running === true,
       workerConnected: event.data.workerConnected === true,
-      currency: event.data.currency === "USD" ? "USD" : null,
+      // TSFX_PARENT_DERIV_CONNECTION_V1: show only the server-verified parent account state.
+      linkedDerivConnected: event.data.linkedDerivConnected === true,
+      currency: event.data.currency === "USD" ? "USD" : event.data.currency === "AUD" ? "AUD" : null,
       message: String(event.data.message || ""),
       activity: Array.isArray(event.data.activity) ? event.data.activity.slice(0,100) : [],
       progress: event.data.progress && typeof event.data.progress === "object" ? event.data.progress : null,
@@ -518,9 +521,13 @@ const safetyShim = `<script>
       note.style.cssText = "margin-left:auto;padding:8px 12px;color:#334155;font:600 12px system-ui,sans-serif;white-space:nowrap";
       header.appendChild(note);
     }
-    const guidance = runState.running
+    const linkedAccount = runState.linkedDerivConnected
+      ? "Trade Scheme Deriv Demo linked · " + (runState.currency || "account verified")
+      : "Trade Scheme Deriv Demo connection not verified";
+    const runGuidance = runState.running
       ? (runState.workerConnected ? "Demo worker active · scanning for a safe signal" : "Demo run accepted · connecting to worker")
       : "Virtual Demo only · Run uses these Blockly settings";
+    const guidance = linkedAccount + " · " + runGuidance;
     if (note.textContent !== guidance) note.textContent = guidance;
   };
   const dismissFirstRunBuilderGuide = () => {
