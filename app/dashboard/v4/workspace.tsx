@@ -12,6 +12,11 @@ import LiveCandleChart from '@/app/components/LiveCandleChart';
 import {modules,moduleTargets,type WorkspaceModule} from './registry';
 import styles from './workspace.module.css';
 
+// The top-level Blockly entry must load a supported strategy as well as its
+// workspace. Regent Parity is the user's selected current strategy and matches
+// the digits Even/Odd Blockly contract already shown in this workspace.
+const DEFAULT_BLOCKLY_STRATEGY='regent-parity';
+
 const themes:Record<string,{color:string;icon:string;description:string}>={
   'Bulk Trader':{color:'#22d3ee',icon:'▥',description:'Plan batch exposure'},
   'Premium AI Bots':{color:'#fbbf24',icon:'◇',description:'Build from blank Blockly blocks'},
@@ -62,13 +67,19 @@ export default function MasterWorkspace(){
   const selectedStrategy=STRATEGIES.find(item=>item.id===strategyId)||null;
   const [tab,setTab]=useState<WorkspaceModule>('Dashboard');
   const [orb,setOrb]=useState(false);
-  useEffect(()=>{if(strategyId)setTab('Bot Builder');else if(searchParams.get('tool')==='builder')setTab('Bot Builder');},[strategyId,searchParams]);
+  useEffect(()=>{
+    if(strategyId){setTab('Bot Builder');return;}
+    if(searchParams.get('tool')==='builder'){
+      setTab('Bot Builder');
+      router.replace('/dashboard?senfx_strategy='+DEFAULT_BLOCKLY_STRATEGY);
+    }
+  },[strategyId,searchParams,router]);
   useEffect(()=>{const active=tab==='Bot Builder'||!!selectedStrategy;if(active)document.body.dataset.botBuilderFullscreen='true';else delete document.body.dataset.botBuilderFullscreen;return()=>{delete document.body.dataset.botBuilderFullscreen;};},[tab,selectedStrategy]);
   const theme=themes[tab]||themes['Volt AI'];
   return <div className={`${styles.shell} ${(tab==='Bot Builder'||selectedStrategy)?styles.builderFullscreen:''}`}>
     <nav className={styles.nav} aria-label="Trading tools">
       {modules.map(module=><button key={module} aria-pressed={tab===module} onClick={()=>{
-        router.replace(module==='Bot Builder'?'/dashboard?tool=builder':'/dashboard');
+        router.replace(module==='Bot Builder'?'/dashboard?senfx_strategy='+DEFAULT_BLOCKLY_STRATEGY:'/dashboard');
         setTab(module);
       }}>{module}</button>)}
     </nav>
