@@ -117,3 +117,98 @@
 @media(prefers-reduced-motion:reduce){.quantumBotCard,.quantumBotLoad{animation:none;transition:none}}
 
 .builderLayout{display:block;min-height:65vh}.builderLayout>.main{padding:10px 16px;min-width:0}.builderLayout>.main>header{margin:0 0 8px}.builderLayout>.main>header h1{font-size:clamp(18px,2vw,24px);margin:2px 0}@media(max-width:600px){.builderLayout>.main{padding:8px}.builderLayout>.main>header{margin-bottom:6px}}
+
+
+/* Mobile bot mode gives Blockly the usable viewport while preserving the bot's connected workspace. */
+.builderFullscreen :global(.tsfx-mobile-fullscreen-header){display:none!important}
+@media(max-width:768px){
+  .builderFullscreen{
+    --tsfx-mobile-builder-header-height:54px;
+    position:fixed;
+    inset:0;
+    z-index:1200;
+    display:flex;
+    flex-direction:column;
+    width:100vw;
+    height:100dvh;
+    min-height:0;
+    margin:0;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    border:0;
+    border-radius:0;
+    overflow:hidden;
+    overscroll-behavior:contain;
+  }
+  .builderFullscreen>.nav{display:none}
+  .builderFullscreen>.builderLayout{
+    display:block;
+    flex:1 1 auto;
+    width:100%;
+    height:auto;
+    min-height:0;
+    overflow:hidden;
+  }
+  .builderFullscreen>.builderLayout>.main{
+    height:100%;
+    min-height:0;
+    padding:0;
+    overflow:hidden;
+  }
+  .builderFullscreen :global(.tsfx-mobile-builder-main){
+    height:100%!important;
+    min-height:0!important;
+  }
+  .builderFullscreen :global(.tsfx-mobile-fullscreen-header){
+    display:grid!important;
+    grid-template-columns:38px minmax(0,1fr) auto;
+    grid-template-rows:28px 18px;
+    gap:0 8px;
+    align-items:center;
+    padding:3px 8px 2px;
+    border-bottom:1px solid #263b54;
+    overflow:hidden;
+  }
+  .builderFullscreen :global(.tsfx-mobile-fullscreen-header) [data-builder-back]{
+    grid-column:1;
+    grid-row:1;
+    min-width:36px;
+    min-height:32px;
+    padding:4px;
+    border:1px solid #38506c;
+    border-radius:8px;
+    background:#13233c;
+    color:#e6f1ff;
+    font:700 17px/1 system-ui,sans-serif;
+    touch-action:manipulation;
+  }
+  .builderFullscreen :global(.tsfx-mobile-fullscreen-header) [data-builder-title]{
+    grid-column:2;
+    grid-row:1;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    color:#eaf2ff;
+    font:700 13px/1.2 system-ui,sans-serif;
+  }
+  .builderFullscreen :global(.tsfx-mobile-fullscreen-header) [data-builder-stop]{
+    grid-column:3;
+    grid-row:1;
+    min-height:32px;
+    padding:5px 9px;
+    border:1px solid #fb7185;
+    border-radius:8px;
+    background:#7f1d1d;
+    color:#fff;
+    font:700 12px/1 system-ui,sans-serif;
+    touch-action:manipulation;
+  }
+  .builderFullscreen :global(.tsfx-mobile-fullscreen-header) [data-builder-status]{
+    grid-column:1/-1;
+    grid-row:2;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    color:#bdd1e7;
+    font:500 10px/1.2 system-ui,sans-serif;
+  }
+}
