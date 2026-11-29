@@ -526,15 +526,15 @@ const safetyShim = `<script>
       note = document.createElement("div");
       note.dataset.tsfxEditorGuidance = "true";
       note.setAttribute("role", "status");
-      note.style.cssText = "margin-left:auto;padding:8px 12px;color:#334155;font:600 12px system-ui,sans-serif;white-space:nowrap";
+      note.style.cssText = "margin-left:auto;max-width:min(42vw,340px);overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;padding:8px 10px;color:#334155;font:600 11px/1.25 system-ui,sans-serif;white-space:nowrap";
       header.appendChild(note);
     }
     const linkedAccount = runState.linkedDerivConnected
-      ? "Trade Scheme Deriv Demo linked · " + (runState.currency || "account verified")
-      : "Trade Scheme Deriv Demo connection not verified";
+      ? "Demo linked · " + (runState.currency || "account verified")
+      : "Demo connection not verified";
     const runGuidance = runState.running
-      ? (runState.workerConnected ? "Demo worker active · scanning for a safe signal" : "Demo run accepted · connecting to worker")
-      : "Virtual Demo only · Run uses these Blockly settings";
+      ? (runState.workerConnected ? "Worker active" : "Connecting to worker")
+      : "Virtual Demo";
     const guidance = linkedAccount + " · " + runGuidance;
     if (note.textContent !== guidance) note.textContent = guidance;
   };
