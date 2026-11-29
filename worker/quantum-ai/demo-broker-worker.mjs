@@ -4,7 +4,7 @@ import { STRATEGIES } from '../../lib/quantum/strategy-catalog.mjs';
 import { signals } from '../../lib/quantum/research.ts';
 import { mapQuantumDemoSignal } from '../../lib/quantum/demo-contracts.mjs';
 import { freeBotDigitsSignal, freeBotMartingaleStake, freeBotRiseFallSignal } from '../../lib/quantum/free-bot-digits-strategy.mjs';
-import { contractAvailabilityReason } from '../../lib/quantum/contract-availability.mjs';
+import { resolveContractAvailability } from '../../lib/quantum/contract-availability.mjs';
 import { demoExecutionReadiness, demoQuoteExpectedValue, demoQuoteObservedRate } from '../../lib/quantum/demo-execution-eligibility.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
 import { isVerifiedDemoAccount, isFreshPublicTick, validBrokerProposal, verifiedBuyResponse, verifiedFinalContract, safeToPurchase } from '../../lib/quantum/demo-worker-safety.mjs';
@@ -319,8 +319,11 @@ async function executeCandidate(row, candidate, signal) {
       trading = await openDemoSession(token, account.account_id);
     }
     const availability = await trading.request('contracts_for', { contracts_for: market });
-    const unsupported = contractAvailabilityReason(availability?.contracts_for?.available, candidate.contract, row.market_category);
-    if (unsupported) { await recordProblem(unsupported); log('Skipped unsupported contract', unsupported); return; }
+    const originalDuration = Number(candidate.contract.duration ?? 1);
+    const contractResolution = resolveContractAvailability(availability?.contracts_for?.available, candidate.contract, row.market_category, { allowMinimumTickDuration: pilotResearchMode && !isExplicitBlocklyPlan });
+    if (contractResolution.reason) { await recordProblem(contractResolution.reason); log('Skipped unsupported contract', contractResolution.reason); return; }
+    candidate = { ...candidate, contract: contractResolution.contract };
+    if (Number(candidate.contract.duration) !== originalDuration) log('Using shortest Deriv-supported tick duration', String(candidate.contract.duration) + ' ticks');
     const proposalRequest = { proposal: 1, amount: stake, basis: 'stake', currency, underlying_symbol: market,
       ...(row.contract_family === 'MULTIPLIER' ? { contract_type: candidate.contract.contract_type, multiplier: candidate.contract.multiplier,
         limit_order: { stop_loss: Number(row.per_trade_stop_loss), take_profit: Number(row.per_trade_take_profit) } } : candidate.contract) };
@@ -347,7 +350,7 @@ async function executeCandidate(row, candidate, signal) {
     const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: isExplicitBlocklyPlan ? (Number(risk.consecutiveLosses || 0) > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(plan.recoveryDigits)) : BLOCKLY_INITIAL_TICKS) : HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, unresolvedCount: await unresolvedCount(), previousBuyAt: lastBuyAt, minCooldownMs: isExplicitBlocklyPlan ? BUY_COOLDOWN_MS : undefined, requireRecoveryGate: !isExplicitBlocklyPlan });
     if (!checks.passed) { await recordProblem('Golden Rule / 10X skipped this signal: ' + checks.failed.join(', ')); return; }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
-    const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : 1, duration_unit: row.contract_family === 'MULTIPLIER' ? null : 't', tick_epoch: candidate.tickEpoch, currency, stake, ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + QUOTE_LIFETIME_MS).toISOString(), status: 'quoted' }).select('id').single();
+    const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : Number(candidate.contract.duration ?? 1), duration_unit: row.contract_family === 'MULTIPLIER' ? null : String(candidate.contract.duration_unit || 't'), tick_epoch: candidate.tickEpoch, currency, stake, ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + QUOTE_LIFETIME_MS).toISOString(), status: 'quoted' }).select('id').single();
     if (error || !created?.id) throw Error('Could not persist Demo proposal reservation.'); orderId = created.id;
     const reserve = await rpc('quantum_demo_reserve', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (reserve?.allowed !== true) { orderId = null; await recordProblem('Order reservation refused: ' + String(reserve?.code || 'UNKNOWN')); return; }
