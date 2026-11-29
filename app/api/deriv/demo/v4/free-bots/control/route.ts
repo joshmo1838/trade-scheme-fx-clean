@@ -41,7 +41,7 @@ export async function GET(request:NextRequest){
   const now=Date.now(),lease=new Date(data?.lease_expires_at||0).getTime(),heartbeat=new Date(data?.heartbeat_at||0).getTime();
   const workerConnected=!!data&&data.mode==='running'&&data.observed_state==='running'&&lease>now&&heartbeat>now-15000&&heartbeat<=now+5000;
   const version=data?.mode==='stopped'?Number(data.control_version)-1:Number(data?.control_version);
-  const orders=data?.bot_id?await db.from('quantum_demo_bot_orders').select('status,profit,buy_requested_at,contract_id').eq('user_id',userId).eq('control_version',version).eq('bot_id',data.bot_id).order('created_at',{ascending:false}).limit(200):null;
+  const orders=data?.bot_id&&data.account_id?await db.from('quantum_demo_bot_orders').select('account_id,control_version,bot_id,status,profit,buy_requested_at,contract_id,market_symbol,stake,currency,opened_at').eq('user_id',userId).eq('account_id',data.account_id).or(`and(control_version.eq.${version},bot_id.eq.${data.bot_id}),status.in.(reserved,buy_unknown,open)`).order('created_at',{ascending:false}).limit(200):null;
   if(orders?.error){console.error('[quantum-demo-free-control] order status query failed',{code:orders.error.code||'unknown',message:orders.error.message.slice(0,240)});return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);}
   let demoCurrency:string|null=null;
   if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'){
@@ -52,6 +52,7 @@ export async function GET(request:NextRequest){
   const progress={
    tradesAttempted:rows.filter(x=>x.buy_requested_at!==null).length,
    pending:rows.filter(x=>['reserved','buy_unknown','open'].includes(x.status)).length,
+   pendingContracts:rows.filter(x=>x.status==='open').map(x=>({contractId:x.contract_id,marketSymbol:x.market_symbol,stake:Number(x.stake),currency:x.currency||'USD',openedAt:x.opened_at})),
    completed:completed.length,wins:completed.filter(x=>x.status==='won').length,
    losses:completed.filter(x=>x.status==='lost').length,
    netVirtualProfit:completed.reduce((sum,x)=>sum+Number(x.profit||0),0),
