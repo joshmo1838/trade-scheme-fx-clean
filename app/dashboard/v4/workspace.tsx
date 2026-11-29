@@ -75,7 +75,7 @@ export default function MasterWorkspace(){
     }
   },[strategyId,searchParams,router]);
   const theme=themes[tab]||themes['Volt AI'];
-  return <div className={styles.shell}>
+  return <div className={`${styles.shell} ${selectedStrategy?styles.builderFullscreen:""}`}>
     <nav className={styles.nav} aria-label="Trading tools">
       {modules.map(module=><button key={module} aria-pressed={tab===module} onClick={()=>{
         router.replace(module==='Bot Builder'?'/dashboard?senfx_strategy='+DEFAULT_BLOCKLY_STRATEGY:'/dashboard');
@@ -85,7 +85,7 @@ export default function MasterWorkspace(){
     <div className={selectedStrategy?styles.builderLayout:styles.layout}>
       <section className={styles.main} key={tab}>
         {!selectedStrategy&&<header><small>TRADE SCHEME FX / 4.0 WORKSPACE</small><h1>{tab}</h1></header>}
-        {selectedStrategy&&<NativeDerivBuilder embedded key={selectedStrategy.id} onBack={()=>{router.replace('/dashboard');setTab('Premium AI Bots');}}/>}
+        {selectedStrategy&&<NativeDerivBuilder embedded fullscreen key={selectedStrategy.id} onBack={()=>{router.replace('/dashboard');setTab('Premium AI Bots');}}/>}
         {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&<div className={styles.moduleHeader} style={{'--module-accent':theme.color} as CSSProperties}>
           <ModuleArt name={tab}/><div><small>TRADE SCHEME FX · TOOL WORKSPACE</small><h2>{tab}</h2><p>{theme.description}</p></div>
         </div>}
