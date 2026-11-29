@@ -68,6 +68,8 @@ export async function GET(request:NextRequest){
    pending:rows.filter(x=>['reserved','buy_unknown','open'].includes(x.status)).length,
    pendingContracts:rows.filter(x=>x.status==='open').map(x=>({contractId:x.contract_id,marketSymbol:x.market_symbol,stake:Number(x.stake),currency:x.currency||'USD',openedAt:x.opened_at})),
    completed:completed.length,wins,losses,
+   totalStake:rows.filter(x=>x.buy_requested_at!==null&&(x.opened_at!==null||['won','lost','sold'].includes(x.status))).reduce((sum,x)=>sum+Number(x.buy_price??x.stake??0),0),
+   totalPayout:completed.reduce((sum,x)=>sum+Number(x.payout||0),0),
    netVirtualProfit:completed.reduce((sum,x)=>sum+Number(x.profit||0),0),
    latestContractId:completed.find(x=>x.contract_id)?.contract_id||null,
   };

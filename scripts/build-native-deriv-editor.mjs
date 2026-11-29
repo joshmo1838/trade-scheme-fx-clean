@@ -294,7 +294,7 @@ const safetyShim = `<script>
       ledger = document.createElement("section");
       ledger.dataset.tsfxLiveLedger = "true";
       ledger.setAttribute("aria-live", "polite");
-      ledger.style.cssText = "width:100%;box-sizing:border-box;padding:8px 10px 14px;font:500 13px/1.35 system-ui,sans-serif;color:#202124;overflow:auto";
+      ledger.style.cssText = "width:100%;height:100%;box-sizing:border-box;padding:10px 10px 14px;font:500 12px/1.35 system-ui,sans-serif;color:#e8eef7;background:#10151e;overflow:auto";
       scroll.prepend(ledger);
     }
     for (const child of [...scroll.children]) {
@@ -307,72 +307,102 @@ const safetyShim = `<script>
     ledger.dataset.snapshot = snapshot;
     ledger.replaceChildren();
     const live = document.createElement("div");
-    live.style.cssText = "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;margin-bottom:8px;border-radius:8px;background:#eef3f8;color:#263238;font-weight:700";
+    live.style.cssText = "display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:8px 9px;margin-bottom:8px;border-radius:8px;background:#171e29;color:#dbe6f5;font-weight:700";
     const state = document.createElement("span");
-    state.textContent = !runState.running ? "Demo run stopped" : runState.workerConnected ? "Demo run active · scanning safely" : "Demo run accepted · connecting to worker";
+    state.textContent = !runState.running ? "Demo run stopped" : runState.workerConnected ? "Demo run active · scanning safely" : "Connecting to Demo worker";
     const counts = document.createElement("span");
-    // TSFX_LIVE_RESULT_COUNTERS_V1: show confirmed W/L totals in the live status strip.
-    counts.textContent = (progress.tradesAttempted||0)+" sent · "+(progress.pending||0)+" pending · "+(progress.completed||0)+" settled · "+(progress.wins||0)+" won · "+(progress.losses||0)+" lost";
+    counts.style.cssText = "color:#98a9be;font-variant-numeric:tabular-nums";
+    counts.textContent = (progress.tradesAttempted||0)+" trades · "+(progress.pending||0)+" pending · "+(progress.wins||0)+" won · "+(progress.losses||0)+" lost";
     live.append(state, counts);
     ledger.appendChild(live);
-    const gridStyle = "display:grid;grid-template-columns:minmax(150px,1fr) minmax(140px,1fr) minmax(150px,1fr);gap:8px;align-items:center;min-width:460px";
+    const header = document.createElement("div");
+    header.style.cssText = "display:grid;grid-template-columns:minmax(76px,.9fr) minmax(95px,1.15fr) minmax(100px,1fr);gap:5px;align-items:center;padding:7px 3px;color:#9eacc0;border-bottom:1px solid #2a3443;font-size:10px;font-weight:700;text-transform:uppercase";
+    header.innerHTML = "<span>Type</span><span>Entry / Exit spot</span><span style='text-align:right'>Buy price and P/L</span>";
+    ledger.appendChild(header);
+    const gridStyle = "display:grid;grid-template-columns:minmax(76px,.9fr) minmax(95px,1.15fr) minmax(100px,1fr);gap:5px;align-items:center;min-width:0";
     if (!rows.length) {
       const empty = document.createElement("div");
-      empty.style.cssText = "padding:18px 10px;text-align:center;color:#6b7280";
-      empty.textContent = runState.running ? "Waiting for a qualifying signal. New Demo orders will appear here as they are reserved and confirmed." : "No Demo transactions yet for this run.";
+      empty.style.cssText = "padding:22px 8px;text-align:center;color:#8998aa";
+      empty.textContent = runState.running ? "Waiting for the first qualifying contract…" : "No Demo transactions yet for this run.";
       ledger.appendChild(empty);
     } else {
       rows.forEach(row => {
         const item = document.createElement("div");
-        item.style.cssText = gridStyle+";padding:9px 4px;border-bottom:1px solid #e5e7eb";
+        item.style.cssText = gridStyle+";padding:9px 3px;border-bottom:1px solid #202a38";
         const type = document.createElement("div");
-        type.style.cssText = "font-weight:700";
+        type.style.cssText = "min-width:0;font-weight:700;overflow-wrap:anywhere";
         const contract = String(row.contractType||row.signalKind||"Trade").replaceAll("_"," ");
-        type.textContent = contract+" · "+String(row.marketSymbol||"");
+        type.append(document.createTextNode(contract+" · "+String(row.marketSymbol||"")));
         const stateLine = document.createElement("small");
-        stateLine.style.cssText = "display:block;color:#64748b;font-weight:500;margin-top:3px";
-        const statusText = String(row.status||"").replaceAll("_"," ");
-        const execution = Number.isFinite(Number(row.executionMs)) && row.executionMs !== null ? " · confirmed in "+(Number(row.executionMs)/1000).toFixed(1)+"s" : "";
-        const pending = Number.isFinite(Number(row.pendingMs)) && row.pendingMs !== null ? " · awaiting Deriv "+(Number(row.pendingMs)/1000).toFixed(1)+"s" : "";
-        const settlement = Number.isFinite(Number(row.settlementMs)) && row.settlementMs !== null ? " · settled in "+(Number(row.settlementMs)/1000).toFixed(1)+"s" : "";
-        stateLine.textContent = statusText+execution+pending+settlement;
+        const settled = row.profit !== null && row.profit !== undefined;
+        const won = settled && Number(row.profit) > 0;
+        const lost = settled && Number(row.profit) < 0;
+        const resultText = won ? "Won" : lost ? "Lost" : settled ? "Settled" : String(row.status||"Pending").replaceAll("_"," ");
+        stateLine.style.cssText = "display:block;margin-top:3px;font-size:10px;font-weight:700;color:"+(won?"#37d99a":lost?"#ff7186":"#96a5b8");
+        stateLine.textContent = resultText;
         type.appendChild(stateLine);
         const spot = document.createElement("span");
-        spot.style.cssText = "font-variant-numeric:tabular-nums";
+        spot.style.cssText = "font-size:10px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere";
         const entry = row.entrySpot !== null && row.entrySpot !== undefined && Number.isFinite(Number(row.entrySpot)) ? Number(row.entrySpot).toLocaleString(undefined,{maximumFractionDigits:8}) : "—";
         const exit = row.exitSpot !== null && row.exitSpot !== undefined && Number.isFinite(Number(row.exitSpot)) ? Number(row.exitSpot).toLocaleString(undefined,{maximumFractionDigits:8}) : "—";
         spot.textContent = entry+" / "+exit;
         const value = document.createElement("div");
-        value.style.cssText = "font-variant-numeric:tabular-nums;text-align:right";
-        const buy = row.buyPrice !== null && row.buyPrice !== undefined && Number.isFinite(Number(row.buyPrice)) ? Number(row.buyPrice).toFixed(2) : "—";
+        value.style.cssText = "min-width:0;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere";
+        const buyValue = row.buyPrice !== null && row.buyPrice !== undefined && Number.isFinite(Number(row.buyPrice)) ? Number(row.buyPrice) : Number(row.stake);
+        const buy = Number.isFinite(buyValue) ? buyValue.toFixed(2) : "—";
         const pnl = row.profit===null||row.profit===undefined ? "Pending" : ((Number(row.profit)>=0?"+":"")+Number(row.profit).toFixed(2));
-        value.textContent = "USD "+buy+" · "+pnl;
+        const buyLine = document.createElement("span");
+        buyLine.style.cssText = "display:block;color:#d9e3ef";
+        buyLine.textContent = String(row.currency||"USD")+" "+buy;
+        const pnlLine = document.createElement("strong");
+        pnlLine.style.cssText = "display:block;margin-top:2px;color:"+(won?"#37d99a":lost?"#ff7186":"#96a5b8");
+        pnlLine.textContent = pnl;
+        const stakeLine = document.createElement("small");
+        stakeLine.style.cssText = "display:block;margin-top:2px;color:#8292a7";
+        stakeLine.textContent = "Stake "+String(row.currency||"USD")+" "+(Number.isFinite(Number(row.stake))?Number(row.stake).toFixed(2):"—");
+        value.append(buyLine,pnlLine,stakeLine);
         item.append(type,spot,value);
         ledger.appendChild(item);
       });
     }
     const totals = document.createElement("div");
-    totals.style.cssText = "display:grid;grid-template-columns:repeat(3,minmax(90px,1fr));gap:8px;padding:12px 6px;margin-top:10px;background:#f1f3f5;border-radius:8px;text-align:center";
+    totals.style.cssText = "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:12px 5px;margin-top:10px;background:#171e29;border:1px solid #252f3e;border-radius:8px;text-align:center";
+    const net = Number(progress.netVirtualProfit||0);
     const metrics = [
       ["Total stake","USD "+Number(progress.totalStake||0).toFixed(2)],
       ["Total payout","USD "+Number(progress.totalPayout||0).toFixed(2)],
       ["No. of runs",String(progress.tradesAttempted||0)],
       ["Contracts lost",String(progress.losses||0)],
       ["Contracts won",String(progress.wins||0)],
-      ["Total profit/loss","USD "+Number(progress.netVirtualProfit||0).toFixed(2)],
+      ["Total profit/loss",(net>=0?"+":"")+"USD "+net.toFixed(2)],
     ];
     metrics.forEach(([title,value]) => {
       const metric = document.createElement("div");
       const label = document.createElement("strong");
-      label.style.cssText = "display:block;font-size:12px";
+      label.style.cssText = "display:block;font-size:9px;line-height:1.25;color:#9eacc0";
       label.textContent = title;
       const amount = document.createElement("span");
-      amount.style.cssText = "display:block;margin-top:4px;font-variant-numeric:tabular-nums";
+      const isNet = title === "Total profit/loss";
+      amount.style.cssText = "display:block;margin-top:4px;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;color:"+(isNet?(net>=0?"#37d99a":"#ff7186"):"#e8eef7");
       amount.textContent = value;
       metric.append(label,amount);
       totals.appendChild(metric);
     });
     ledger.appendChild(totals);
+    const latest = rows[0];
+    const latestSettled = latest && latest.profit !== null && latest.profit !== undefined;
+    const latestWon = latestSettled && Number(latest.profit) > 0;
+    const latestLost = latestSettled && Number(latest.profit) < 0;
+    const footer = document.createElement("div");
+    footer.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:8px 9px;border-radius:7px;background:#171e29";
+    const footerState = document.createElement("strong");
+    footerState.style.cssText = "color:"+(latestWon?"#37d99a":latestLost?"#ff7186":"#dbe6f5");
+    footerState.textContent = latestWon?"Won":latestLost?"Lost":runState.running?"Buying contract":"Run stopped";
+    const footerProgress = document.createElement("span");
+    footerProgress.style.cssText = "font-size:10px;color:#96a5b8";
+    footerProgress.textContent = latestSettled ? "Last contract settled" : runState.workerConnected ? "Worker connected" : "Waiting for worker";
+    footer.append(footerState,footerProgress);
+    ledger.appendChild(footer);
   };
   const postToParent = (type, payload = {}) => {
     if (!window.parent || window.parent === window) return;
@@ -409,6 +439,10 @@ const safetyShim = `<script>
       contractType: contractType?.getFieldValue?.("TYPE_LIST"),
       currency: options?.getFieldValue?.("CURRENCY_LIST"),
       stake: numberInput(options, "AMOUNT"),
+      // TSFX_MARTINGALE_DOUBLE_AFTER_LOSS_V1: fixed 2x recovery; not an extra visible block.
+      martingaleMultiplier: 2,
+      recoveryMode: 1,
+      recoveryDigits: 1,
       sessionStopLoss: Number(sessionRisk?.getFieldValue?.("STOP_LOSS")),
       sessionTakeProfit: Number(sessionRisk?.getFieldValue?.("TAKE_PROFIT")),
       demoAuthorized: sessionRisk?.getFieldValue?.("DEMO_AUTHORIZED") === "TRUE",

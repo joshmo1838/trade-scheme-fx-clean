@@ -41,7 +41,7 @@ export async function GET(request:NextRequest){
   const now=Date.now(),lease=new Date(data?.lease_expires_at||0).getTime(),heartbeat=new Date(data?.heartbeat_at||0).getTime();
   const workerConnected=!!data&&data.mode==='running'&&data.observed_state==='running'&&lease>now&&heartbeat>now-15000&&heartbeat<=now+5000;
   const version=data?.mode==='stopped'?Number(data.control_version)-1:Number(data?.control_version);
-  const orders=data?.bot_id&&data.account_id?await db.from('quantum_demo_bot_orders').select('account_id,control_version,bot_id,status,profit,buy_requested_at,contract_id,market_symbol,stake,currency,opened_at').eq('user_id',userId).eq('account_id',data.account_id).or(`and(control_version.eq.${version},bot_id.eq.${data.bot_id}),status.in.(reserved,buy_unknown,open)`).order('created_at',{ascending:false}).limit(200):null;
+  const orders=data?.bot_id&&data.account_id?await db.from('quantum_demo_bot_orders').select('id,account_id,control_version,bot_id,signal_kind,market_symbol,contract_type,status,profit,buy_requested_at,contract_id,buy_transaction_id,ask_price,payout,buy_price,sell_price,entry_spot,exit_spot,created_at,opened_at,settled_at,duration,duration_unit,stake,currency').eq('user_id',userId).eq('account_id',data.account_id).or(`and(control_version.eq.${version},bot_id.eq.${data.bot_id}),status.in.(reserved,buy_unknown,open)`).order('created_at',{ascending:false}).limit(200):null;
   if(orders?.error){console.error('[quantum-demo-free-control] order status query failed',{code:orders.error.code||'unknown',message:orders.error.message.slice(0,240)});return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);}
   let demoCurrency:string|null=null;
   if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'){
@@ -49,17 +49,34 @@ export async function GET(request:NextRequest){
   }
   const rows=orders?.data||[];
   const completed=rows.filter(x=>['won','lost','sold'].includes(x.status));
+  const wins=completed.filter(x=>x.status==='won'||(x.status==='sold'&&Number(x.profit||0)>0)).length;
+  const losses=completed.filter(x=>x.status==='lost'||(x.status==='sold'&&Number(x.profit||0)<0)).length;
   const progress={
    tradesAttempted:rows.filter(x=>x.buy_requested_at!==null).length,
    pending:rows.filter(x=>['reserved','buy_unknown','open'].includes(x.status)).length,
    pendingContracts:rows.filter(x=>x.status==='open').map(x=>({contractId:x.contract_id,marketSymbol:x.market_symbol,stake:Number(x.stake),currency:x.currency||'USD',openedAt:x.opened_at})),
-   completed:completed.length,wins:completed.filter(x=>x.status==='won').length,
-   losses:completed.filter(x=>x.status==='lost').length,
+   completed:completed.length,wins,losses,
+   totalStake:rows.filter(x=>x.buy_requested_at!==null&&(x.opened_at!==null||['won','lost','sold'].includes(x.status))).reduce((sum,x)=>sum+Number(x.buy_price??x.stake??0),0),
+   totalPayout:completed.reduce((sum,x)=>sum+Number(x.payout||0),0),
    netVirtualProfit:completed.reduce((sum,x)=>sum+Number(x.profit||0),0),
    latestContractId:completed.find(x=>x.contract_id)?.contract_id||null,
   };
+  const activity=rows.slice(0,100).map(x=>({
+   id:String(x.id),signalKind:String(x.signal_kind||''),marketSymbol:String(x.market_symbol||''),
+   contractType:String(x.contract_type||''),stake:Number(x.stake),status:String(x.status||''),
+   currency:String(x.currency||'USD'),duration:Number(x.duration||0),durationUnit:String(x.duration_unit||''),
+   createdAt:x.created_at,buyRequestedAt:x.buy_requested_at,openedAt:x.opened_at,
+   settledAt:x.settled_at,contractId:x.contract_id,buyTransactionId:x.buy_transaction_id,
+   askPrice:x.ask_price===null?null:Number(x.ask_price),payout:x.payout===null?null:Number(x.payout),
+   buyPrice:x.buy_price===null?null:Number(x.buy_price),sellPrice:x.sell_price===null?null:Number(x.sell_price),
+   entrySpot:x.entry_spot===null?null:Number(x.entry_spot),exitSpot:x.exit_spot===null?null:Number(x.exit_spot),
+   executionMs:x.buy_requested_at&&x.opened_at?Math.max(0,new Date(x.opened_at).getTime()-new Date(x.buy_requested_at).getTime()):null,
+   pendingMs:x.buy_requested_at&&!x.opened_at?Math.max(0,Date.now()-new Date(x.buy_requested_at).getTime()):null,
+   settlementMs:x.opened_at&&x.settled_at?Math.max(0,new Date(x.settled_at).getTime()-new Date(x.opened_at).getTime()):null,
+   profit:x.profit===null?null:Number(x.profit),
+  }));
   return NextResponse.json({ok:true,mode:'virtual-deriv-demo-only',botCount:STRATEGIES.length,
-   run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
+   run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,activity,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
    controlsEnabled:flagsOn(),realMoneySupported:false,demoCurrency,
    message:workerConnected?'Current 4.0 Demo worker lease is fresh; contract IDs and settlements are read from the server order ledger.':'No current 4.0 Demo worker lease is attached.'
   },{headers:noStore});
