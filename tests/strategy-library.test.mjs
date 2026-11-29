@@ -25,7 +25,7 @@ test('the research library stays separate from the existing 16 executable worksp
   assert.equal(existing.STRATEGIES.length,16);
   const source=await readFile(new URL('../app/strategy-library/StrategyLibrary.tsx',import.meta.url),'utf8');
   assert.match(source,/RESEARCH ONLY/);
-  assert.match(source,/execution disabled/);
+  assert.match(source,/EXECUTION DISABLED/i);
   assert.doesNotMatch(source,/RUN AI BOT|href=.*builder|placeOrder|buyContract/i);
   const evaluator=await readFile(new URL('../lib/quantum/research.ts',import.meta.url),'utf8');
   assert.doesNotMatch(evaluator,/strategy-library/);
