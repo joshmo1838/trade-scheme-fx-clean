@@ -25,7 +25,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
  const controlApi=strategy?.id==='regent-parity'?parityApi:api;
  const [status,setStatus]=useState<RunState|null>(null);
  const [busy,setBusy]=useState(false);
- const [message,setMessage]=useState('Checking the selected Deriv Demo account…');
+ const [message,setMessage]=useState('Using the Deriv Demo account linked to Trade Scheme…');
  const [feedback,setFeedback]=useState<string|null>(null);
  const [demoCurrency,setDemoCurrency]=useState<"USD"|"AUD"|null>(null);
 
@@ -56,9 +56,9 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
    const note=!response.ok?(data.code||'Demo unavailable')
     :!strategy?'Video-matched Deriv Blockly parameters loaded in USD. Add to or edit this workspace.'
     :!data.controlsEnabled?'Demo execution is not enabled on the server.'
-    :!currency?'Select a verified Deriv Demo account to load its currency.'
+    :!currency?'Waiting for Trade Scheme to confirm the linked Demo account currency.'
     :currency!=='USD'?`This Blockly bot uses USD, but the selected Demo account is ${currency}. Select a USD Demo account.`
-    :active?(sameBot?(sameRun?'Demo worker connected; scanning for a safe entry.':'Demo run accepted; connecting to the worker.'):'Another bot is running; stop it first.')
+    :active?(sameBot?(sameRun?'Linked Deriv Demo · Trade Scheme worker scanning for a safe entry.':'Linked Deriv Demo · Trade Scheme worker starting.'):'Another bot is running; stop it first.')
     :data.run?.lastError||'Use the Deriv trade blocks and the Session Risk block, then run in virtual Demo.';
    setMessage(note);
    frame.current?.contentWindow?.postMessage({
@@ -70,7 +70,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
    },editorOrigin);
   } catch {
    setStatus(null);
-   setMessage('Could not verify the selected Demo account.');
+   setMessage('Trade Scheme could not verify the linked Deriv Demo account status.');
   }
  },[strategy,busy,demoCurrency,controlApi]);
 
@@ -125,7 +125,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
     return;
    }
    if(data.type==='RUN'&&(!demoCurrency||data.plan?.currency!==demoCurrency)){
-    const note='Blockly currency does not match your verified Demo account yet. Wait for currency sync, then try again.';
+    const note='Waiting for Trade Scheme to sync the linked Demo account currency. No separate Blockly connection is needed.';
     setMessage(note);if(embedded)setFeedback(note);
     return;
    }
@@ -146,8 +146,8 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
       expectedVersion:status?.run?.version??0,confirmVirtualDemoAutomation:data.plan?.demoAuthorized===true,
      }:{action,expectedVersion:status?.run?.version??0})});
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
-     const rejectionMessage=result.code==='DEMO_CURRENCY_MISMATCH'?'Blockly currency does not match your selected Deriv Demo account. Wait for currency sync, then try again.':result.code==='DEMO_BALANCE_BELOW_SESSION_LIMITS'?'Your Demo balance is below the stake or a session limit. Lower the values or reset your virtual Demo balance.':result.code==='VERIFIED_DEMO_BALANCE_UNAVAILABLE'?'Could not verify the Demo balance. Check the selected account and try again.':result.code==='VERIFIED_DEMO_ACCOUNT_REQUIRED'?'Select an active Deriv Demo account before running.':String(result.code||'Run rejected');
-     const outcome=response.ok?(action==='start'?'Demo run request accepted; waiting for the worker.':'Stop request accepted.'):rejectionMessage;
+     const rejectionMessage=result.code==='DEMO_CURRENCY_MISMATCH'?'Waiting for Trade Scheme to sync the linked Demo account currency.':result.code==='DEMO_BALANCE_BELOW_SESSION_LIMITS'?'Your Demo balance is below the stake or a session limit. Lower the values or reset your virtual Demo balance.':result.code==='VERIFIED_DEMO_BALANCE_UNAVAILABLE'?'Could not verify the Demo balance. Check the selected account and try again.':result.code==='VERIFIED_DEMO_ACCOUNT_REQUIRED'?'Select an active Deriv Demo account before running.':String(result.code||'Run rejected');
+     const outcome=response.ok?(action==='start'?'Trade Scheme Demo run accepted; worker starting.':'Stop request accepted.'):rejectionMessage;
      setMessage(outcome);if(embedded&&!response.ok)setFeedback(outcome);
      await refresh();
     }catch{const note='Could not confirm the Demo command; check run status before retrying.';setMessage(note);if(embedded)setFeedback(note);}
