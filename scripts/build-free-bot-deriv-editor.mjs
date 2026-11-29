@@ -48,7 +48,7 @@ try {
   const entryName = (await readdir(jsDirectory)).find(name => /^index(?:\.[\w-]+)?\.js$/.test(name));
   if (!entryName) throw new Error("Deriv entry bundle is missing");
   const entry = await readFile(path.join(jsDirectory, entryName), "utf8");
-  const hasStartupFallback = entry.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V1") || await containsFileText(jsDirectory, "TSFX_BLOCKLY_STARTUP_FALLBACK_V1");
+  const hasStartupFallback = entry.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V2") || await containsFileText(jsDirectory, "TSFX_BLOCKLY_STARTUP_FALLBACK_V2");
   const workspaceSource = await readFile(path.join(source, "src/external/bot-skeleton/scratch/dbot.js"), "utf8");
   const hasFreshWorkspaceReset = workspaceSource.includes("TSFX_FRESH_DERIV_WORKSPACE_V2");
   const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
@@ -113,11 +113,18 @@ const patchVendorStartup = async () => {
     if (!appContent.includes(symbolsAnchor)) throw new Error("Deriv active-symbol initialization anchor changed; update the Blockly startup patch.");
     appContent = appContent.replace(symbolsAnchor, symbolsReplacement);
   }
-  const fallbackLog = 'console.info("TSFX_BLOCKLY_STARTUP_FALLBACK_V1: mounting Blockly without the isolated Deriv feed.");';
-  if (!appContent.includes(fallbackLog)) {
-    const fallbackAnchor = "        const fallback = window.setTimeout(() => {\n            initializeStoresOnce();";
-    if (!appContent.includes(fallbackAnchor)) throw new Error("Deriv Blockly startup fallback anchor changed; update the startup patch.");
-    appContent = appContent.replace(fallbackAnchor, `        const fallback = window.setTimeout(() => {\n            ${fallbackLog}\n            initializeStoresOnce();`);
+  if (!appContent.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V2")) {
+    const fallbackStart = appContent.indexOf("        const fallback = window.setTimeout(() => {");
+    const fallbackEndMarker = "        }, 8000);";
+    const fallbackEnd = appContent.indexOf(fallbackEndMarker, fallbackStart);
+    if (fallbackStart < 0 || fallbackEnd < 0) throw new Error("Deriv Blockly startup fallback block changed; update the startup recovery patch.");
+    const recoverableFallback = `        const fallback = window.setTimeout(() => {
+            console.info("TSFX_BLOCKLY_STARTUP_FALLBACK_V2: always clear the editor loading screen.");
+            try { initializeStoresOnce(); }
+            catch (error) { console.error("Blockly startup initialization failed; showing the editor shell.", error); }
+            finally { setIsLoading(false); }
+        }, 8000);`;
+    appContent = appContent.slice(0, fallbackStart) + recoverableFallback + appContent.slice(fallbackEnd + fallbackEndMarker.length);
   }
   await writeFile(appContentPath, appContent);
 
