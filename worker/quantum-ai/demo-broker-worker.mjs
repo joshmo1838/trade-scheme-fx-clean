@@ -358,10 +358,17 @@ async function poll() {
     control = row;
     await reconcilePendingOrders();
     row = await readControl();
-    if (!row || row.mode !== 'running') { control = null; closeFeed(); return; }
-    if (row.user_id !== USER || !row.account_id || !['USD','AUD'].includes(row.currency) || !/^[A-Za-z0-9_]{2,30}$/.test(row.market_symbol || '')) throw Error('Run control is not tied to a verified Demo account and selected market/currency.');
+    if (!row || row.user_id !== USER || !row.account_id || !['USD','AUD'].includes(row.currency) || !/^[A-Za-z0-9_]{2,30}$/.test(row.market_symbol || '')) {
+      control = null; closeFeed(); return;
+    }
+    if (row.mode !== 'running') {
+      if (control && control.market_symbol !== row.market_symbol) closeFeed();
+      control = row;
+      if (!publicSocket && Date.now() >= feedRetryAt) startFeed();
+      return;
+    }
     if (!await acquireLease(row)) throw Error('Another worker owns the current run lease.');
-    if (control && control.control_version !== row.control_version) closeFeed();
+    if (control && control.market_symbol !== row.market_symbol) closeFeed();
     if (row.trade_plan?.contractFamily === 'OPTIONS' && blocklyRiskVersion !== row.control_version) {
       const { data: recent, error: recentError } = await db.from('quantum_demo_bot_orders').select('profit').eq('user_id', USER).eq('control_version', row.control_version).in('status', ['won','lost','sold']).order('created_at', { ascending: false }).limit(1000);
       if (recentError || !Array.isArray(recent)) throw Error('Blockly recovery state could not be restored from the order ledger.');

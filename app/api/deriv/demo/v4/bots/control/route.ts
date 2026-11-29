@@ -49,7 +49,7 @@ export async function GET(request:NextRequest){
   const now=Date.now(),lease=new Date(data?.lease_expires_at||0).getTime(),heartbeat=new Date(data?.heartbeat_at||0).getTime();
   const workerConnected=!!data&&data.mode==='running'&&data.observed_state==='running'&&lease>now&&heartbeat>now-15000&&heartbeat<=now+5000;
   const version=data?.mode==='stopped'?Number(data.control_version)-1:Number(data?.control_version);
-  const orders=data?.bot_id?await db.from('quantum_demo_bot_orders').select('status,profit,buy_requested_at,contract_id').eq('user_id',userId).eq('control_version',version).eq('bot_id',data.bot_id).order('created_at',{ascending:false}).limit(200):null;
+  const orders=data?.bot_id?await db.from('quantum_demo_bot_orders').select('id,signal_kind,market_symbol,contract_type,stake,status,profit,buy_requested_at,contract_id,buy_transaction_id,created_at,opened_at,settled_at').eq('user_id',userId).eq('control_version',version).eq('bot_id',data.bot_id).order('created_at',{ascending:false}).limit(200):null;
   if(orders?.error)return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);
   let demoCurrency:string|null=null;
   if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'){
@@ -65,8 +65,15 @@ export async function GET(request:NextRequest){
    netVirtualProfit:completed.reduce((sum,x)=>sum+Number(x.profit||0),0),
    latestContractId:completed.find(x=>x.contract_id)?.contract_id||null,
   };
+  const activity=rows.slice(0,8).map(x=>({
+   id:String(x.id),signalKind:String(x.signal_kind||''),marketSymbol:String(x.market_symbol||''),
+   contractType:String(x.contract_type||''),stake:Number(x.stake),status:String(x.status||''),
+   createdAt:x.created_at,buyRequestedAt:x.buy_requested_at,openedAt:x.opened_at,
+   settledAt:x.settled_at,contractId:x.contract_id,buyTransactionId:x.buy_transaction_id,
+   profit:x.profit===null?null:Number(x.profit),
+  }));
   return NextResponse.json({ok:true,mode:'virtual-deriv-demo-only',botCount:STRATEGIES.length,
-   run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
+   run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,activity,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
    controlsEnabled:flagsOn(),realMoneySupported:false,demoCurrency,
    message:workerConnected?'Current 4.0 Demo worker lease is fresh; contract IDs and settlements are read from the server order ledger.':'No current 4.0 Demo worker lease is attached.'
   },{headers:noStore});

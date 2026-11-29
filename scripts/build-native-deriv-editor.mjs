@@ -211,7 +211,20 @@ const safetyShim = `<script>
     style.textContent = "@media(max-width:768px){.bot{--bot-content-height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px));--tab-content-height-mobile:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}.main{height:calc(var(--tsfx-mobile-vh,100dvh) - 60px)}.bot-builder{height:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}#scratch_div{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px))!important}.bot-builder .injectionDiv{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 164px))!important}}";
     (document.head || document.documentElement).appendChild(style);
   }
-  let runState = { canRun: false, running: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…" };
+  let runState = { canRun: false, running: false, workerConnected: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…" };
+  let nativeStatusNodes = [];
+  let nativeStatusLastSearchAt = 0;
+  const syncNativeRunStatus = () => {
+    if (!nativeStatusNodes.some(node => node.isConnected) && Date.now() - nativeStatusLastSearchAt > 1500) {
+      nativeStatusLastSearchAt = Date.now();
+      nativeStatusNodes = [...document.querySelectorAll("span,div,p")].filter(node =>
+        node.childElementCount === 0 && /^(?:Bot is not running|Bot is running)$/i.test((node.textContent || "").trim())
+      );
+    }
+    const label = !runState.running ? "Bot is not running" :
+      runState.workerConnected ? "Demo worker active · scanning safely" : "Demo accepted · connecting";
+    for (const node of nativeStatusNodes) if (node.isConnected && node.textContent !== label) node.textContent = label;
+  };
   const postToParent = (type, payload = {}) => {
     if (!window.parent || window.parent === window) return;
     window.parent.postMessage({ source: "TSFX_BLOCKLY", type, ...payload }, "*");
@@ -339,6 +352,7 @@ const safetyShim = `<script>
     runState = {
       canRun: event.data.canRun === true,
       running: event.data.running === true,
+      workerConnected: event.data.workerConnected === true,
       currency: event.data.currency === "USD" ? "USD" : null,
       message: String(event.data.message || ""),
     };
@@ -350,16 +364,21 @@ const safetyShim = `<script>
     const guestActions = [...header.querySelectorAll(".auth-actions")].find(actions =>
       /\b(?:Log in|Sign up)\b/i.test(actions.textContent || "")
     );
-    if (!guestActions) return;
-    guestActions.style.setProperty("display", "none", "important");
-    guestActions.setAttribute("aria-hidden", "true");
-    if (header.querySelector("[data-tsfx-editor-guidance]")) return;
-    const note = document.createElement("div");
-    note.dataset.tsfxEditorGuidance = "true";
-    note.setAttribute("role", "status");
-    note.textContent = "Virtual Demo only · Run uses these Blockly settings";
-    note.style.cssText = "margin-left:auto;padding:8px 12px;color:#334155;font:600 12px system-ui,sans-serif;white-space:nowrap";
-    header.appendChild(note);
+    if (guestActions) {
+      guestActions.style.setProperty("display", "none", "important");
+      guestActions.setAttribute("aria-hidden", "true");
+    }
+    let note = header.querySelector("[data-tsfx-editor-guidance]");
+    if (!note) {
+      note = document.createElement("div");
+      note.dataset.tsfxEditorGuidance = "true";
+      note.setAttribute("role", "status");
+      note.style.cssText = "margin-left:auto;padding:8px 12px;color:#334155;font:600 12px system-ui,sans-serif;white-space:nowrap";
+      header.appendChild(note);
+    }
+    note.textContent = runState.running
+      ? (runState.workerConnected ? "Demo worker active · scanning for a safe signal" : "Demo run accepted · connecting to worker")
+      : "Virtual Demo only · Run uses these Blockly settings";
   };
   const dismissFirstRunBuilderGuide = () => {
     if (!strategyId) return;
@@ -391,6 +410,7 @@ const safetyShim = `<script>
       (document.head || document.documentElement).appendChild(style);
     }
     syncWorkspaceGuidance();
+    syncNativeRunStatus();
     dismissFirstRunBuilderGuide();
     const run = document.querySelector("#db-animation__run-button");
     if (run) {
