@@ -179,7 +179,7 @@ const numericContractSpot = value => {
 };
 async function recordVerifiedEntrySpot(orderId, snapshot, purchase, expected) {
   if (!snapshot || String(snapshot.contract_id) !== String(purchase.contractId) ||
-    (/^\\d+$/.test(String(expected.accountId)) && String(snapshot.account_id) !== String(expected.accountId)) ||
+    (/^[0-9]+$/.test(String(expected.accountId)) && String(snapshot.account_id) !== String(expected.accountId)) ||
     snapshot.underlying_symbol !== expected.market || snapshot.contract_type !== expected.contractType ||
     snapshot.currency !== expected.currency ||
     String(snapshot.transaction_ids?.buy) !== String(purchase.buyTransactionId) ||
@@ -258,7 +258,7 @@ async function reconcilePendingOrders() {
           const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: candidate.contract_id }, 10_000);
           const contract = reply?.proposal_open_contract;
           const buyPrice = Number(contract?.buy_price);
-          if (String(contract?.contract_id) !== String(candidate.contract_id) || (/^\\d+$/.test(String(order.account_id)) && String(contract?.account_id) !== String(order.account_id)) ||
+          if (String(contract?.contract_id) !== String(candidate.contract_id) || (/^[0-9]+$/.test(String(order.account_id)) && String(contract?.account_id) !== String(order.account_id)) ||
             contract?.underlying_symbol !== order.market_symbol || contract?.contract_type !== order.contract_type || contract?.currency !== (order.currency || 'USD') ||
             String(contract?.transaction_ids?.buy) !== String(candidate.transaction_id) ||
             Math.abs(Math.abs(Number(candidate.amount)) - buyPrice) > 0.011 || buyPrice > Number(order.stake) ||
