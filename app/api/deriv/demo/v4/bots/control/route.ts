@@ -25,6 +25,14 @@ async function serverContext():Promise<{userId:string|null;db:SupabaseClient|nul
  const db=createAdminClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  return {userId:user.id,db};
 }
+function expectedBlocklyContract(botId:unknown){
+ const strategy=STRATEGIES.find(item=>item.id===botId);
+ if(!strategy)return null;
+ if(strategy.model==='DIGIT_ANALYSIS')return {category:'digits',type:'matchesdiffers'};
+ if(strategy.model==='ODD_EVEN')return {category:'digits',type:'evenodd'};
+ if(strategy.model==='SEQUENTIAL_ANALYSIS')return {category:'digits',type:'matchesdiffers'};
+ return {category:'callput',type:'risefall'};
+}
 function denied(code:string,status=403){return NextResponse.json({ok:false,code,brokerOrderPlaced:false},{status,headers:noStore});}
 function rejectControl(code:string,status=400){console.warn('[quantum-demo-control] command rejected',{code});return denied(code,status);}
 function money(value:unknown){
@@ -71,7 +79,7 @@ export async function POST(request:NextRequest){
   const raw=await request.text();if(raw.length>2048)return rejectControl('CONTROL_REQUEST_TOO_LARGE',400);
   let body:Record<string,unknown>;try{body=JSON.parse(raw);}catch{return rejectControl('INVALID_JSON',400);}
   if(!body||typeof body!=='object'||Array.isArray(body)||!['start','stop'].includes(String(body.action)))return rejectControl('UNKNOWN_CONTROL_ACTION',400);
-  console.info('[quantum-demo-control] command received',{action:String(body.action),hasBlocklyPlan:body.tradePlan!==undefined});
+  console.info('[quantum-demo-control] command received',{action:String(body.action),hasBlocklySettings:body.strategySettings!==undefined,hasLegacyPlan:body.tradePlan!==undefined});
   const {userId,db}=await serverContext();if(!userId||!db)return rejectControl('SIGNED_IN_DEMO_PILOT_REQUIRED',401);
   const {data:current,error:readError}=await db.from('quantum_demo_bot_control').select('account_id,control_version').eq('user_id',userId).maybeSingle();
   if(readError)return rejectControl('QUANTUM_DEMO_SCHEMA_NOT_RELEASED',503);
@@ -83,7 +91,18 @@ export async function POST(request:NextRequest){
   if(!flagsOn())return rejectControl('QUANTUM_DEMO_EXECUTION_NOT_RELEASED',503);
   if(body.confirmVirtualDemoAutomation!==true||!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<0)return rejectControl('EXPLICIT_CURRENT_BOT_AND_DEMO_CONSENT_REQUIRED',400);
   let plan:BlocklyPlan|null=null;
-  if(body.tradePlan!==undefined){
+  let strategySettings:{marketCategory:'synthetic_index'|'cryptocurrency';marketSymbol:string;currency:'USD';tradeTypeCategory:string;tradeType:string;contractType:string}|null=null;
+  if(body.strategySettings!==undefined&&body.tradePlan!==undefined)return rejectControl('AMBIGUOUS_BLOCKLY_EXECUTION_PLAN',400);
+  if(body.strategySettings!==undefined){
+   const settings=body.strategySettings as Record<string,unknown>;
+   const expected=expectedBlocklyContract(body.botId);
+   if(!settings||typeof settings!=='object'||!expected||
+      (settings.marketCategory!=='synthetic_index'&&settings.marketCategory!=='cryptocurrency')||
+      typeof settings.marketSymbol!=='string'||!/^[A-Za-z0-9_]{2,30}$/.test(settings.marketSymbol)||
+      settings.currency!=='USD'||settings.tradeTypeCategory!==expected.category||settings.tradeType!==expected.type||String(settings.contractType).toLowerCase()!=='both')
+     return rejectControl('BLOCKLY_CONTRACT_DOES_NOT_MATCH_STRATEGY',400);
+   strategySettings={marketCategory:settings.marketCategory,marketSymbol:settings.marketSymbol,currency:'USD',tradeTypeCategory:expected.category,tradeType:expected.type,contractType:'both'};
+  }else if(body.tradePlan!==undefined){
    if(!body.tradePlan||typeof body.tradePlan!=='object')return rejectControl('BLOCKLY_PLAN_AND_DEMO_CONSENT_REQUIRED',400);
    const normalized:{ok:boolean;code?:string;plan?:BlocklyPlan}=normalizeBlocklyExecutionPlan(body.tradePlan);
    if(!normalized.ok||!normalized.plan)return rejectControl(normalized.code||'INVALID_BLOCKLY_PLAN',400);
@@ -93,7 +112,7 @@ export async function POST(request:NextRequest){
   const stake=money(body.stake),stopLoss=money(body.sessionStopLoss),takeProfit=money(body.sessionTakeProfit);
   if(stake===null||stopLoss===null||takeProfit===null||stake>stopLoss)return rejectControl('POSITIVE_STAKE_AND_SESSION_LIMITS_REQUIRED',400);
   const context=await getDerivDemoContext();
-  const requiredCurrency=plan?.currency||'USD';
+  const requiredCurrency=plan?.currency||strategySettings?.currency||'USD';
   if(context.user.id!==userId||context.account.account_type!=='demo')return rejectControl('VERIFIED_DEMO_ACCOUNT_REQUIRED',403);
   if(context.account.currency!==requiredCurrency)return rejectControl('DEMO_CURRENCY_MISMATCH',409);
   const verifiedBalance=Number(context.account.balance);
@@ -104,6 +123,8 @@ export async function POST(request:NextRequest){
   if(plan){
    if(stake!==plan.stake||stopLoss!==plan.sessionStopLoss||takeProfit!==plan.sessionTakeProfit)return rejectControl('BLOCKLY_RISK_SETTINGS_MISMATCH',400);
    result=await db.rpc('quantum_demo_start_blockly',{p_user_id:userId,p_account_id:context.account.account_id,p_expected_version:body.expectedVersion,p_plan:plan});
+  }else if(strategySettings){
+   result=await db.rpc('quantum_demo_start_strategy',{p_user_id:userId,p_account_id:context.account.account_id,p_expected_version:body.expectedVersion,p_bot_id:body.botId,p_market_category:strategySettings.marketCategory,p_market_symbol:strategySettings.marketSymbol,p_currency:strategySettings.currency,p_stake:stake,p_stop_loss:stopLoss,p_take_profit:takeProfit});
   }else result=await db.rpc('quantum_demo_control',{p_user_id:userId,p_account_id:context.account.account_id,p_action:'start',p_expected_version:body.expectedVersion,p_bot_id:body.botId,p_stake:stake,p_stop_loss:stopLoss,p_take_profit:takeProfit});
   const {data,error}=result;
   if(error||data?.ok!==true)return rejectControl(String(data?.code||'DEMO_RUN_REJECTED'),409);

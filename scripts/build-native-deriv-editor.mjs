@@ -218,9 +218,17 @@ const safetyShim = `<script>
   };
   const numberInput = (block, name) => {
     const target = block?.getInputTargetBlock?.(name);
-    if (!target || !["math_number", "math_number_positive"].includes(target.type)) return null;
-    const value = Number(target.getFieldValue("NUM"));
-    return Number.isFinite(value) ? value : null;
+    if (!target) return null;
+    const read = valueBlock => {
+      if (!valueBlock || !["math_number", "math_number_positive"].includes(valueBlock.type)) return null;
+      const value = Number(valueBlock.getFieldValue("NUM")); return Number.isFinite(value) ? value : null;
+    };
+    const direct = read(target); if (direct !== null) return direct;
+    if (target.type !== "variables_get") return null;
+    const variableId = target.getFieldValue?.("VAR");
+    const workspace = window.Blockly?.derivWorkspace;
+    const setter = (workspace?.getAllBlocks?.(false) || []).find(item => item.type === "variables_set" && item.getFieldValue?.("VAR") === variableId);
+    return read(setter?.getInputTargetBlock?.("VALUE"));
   };
   const currentPlan = () => {
     const workspace = window.Blockly?.derivWorkspace;
@@ -228,11 +236,8 @@ const safetyShim = `<script>
     const market = blocks.find(block => block.type === "trade_definition_market");
     const tradeType = blocks.find(block => block.type === "trade_definition_tradetype");
     const contractType = blocks.find(block => block.type === "trade_definition_contracttype");
-    const options = blocks.find(block => block.type === "trade_definition_multiplier");
+    const options = blocks.find(block => block.type === "trade_definition_tradeoptions");
     const sessionRisk = blocks.find(block => block.type === "tsfx_session_risk");
-    const stopLoss = options?.getChildByType?.("multiplier_stop_loss");
-    const takeProfit = options?.getChildByType?.("multiplier_take_profit");
-    const currency = options?.getFieldValue?.("CURRENCY_LIST");
     return {
       strategyId,
       marketCategory: market?.getFieldValue?.("MARKET_LIST"),
@@ -240,46 +245,39 @@ const safetyShim = `<script>
       tradeTypeCategory: tradeType?.getFieldValue?.("TRADETYPECAT_LIST"),
       tradeType: tradeType?.getFieldValue?.("TRADETYPE_LIST"),
       contractType: contractType?.getFieldValue?.("TYPE_LIST"),
-      currency,
-      multiplier: Number(options?.getFieldValue?.("MULTIPLIERTYPE_LIST")),
+      currency: options?.getFieldValue?.("CURRENCY_LIST"),
       stake: numberInput(options, "AMOUNT"),
-      perTradeStopLoss: numberInput(stopLoss, "AMOUNT"),
-      perTradeTakeProfit: numberInput(takeProfit, "AMOUNT"),
-      // Session caps are read from the Blockly Session Risk block and stay
-      // separate from Deriv's per-contract Multiplier stop loss and take profit.
       sessionStopLoss: Number(sessionRisk?.getFieldValue?.("STOP_LOSS")),
       sessionTakeProfit: Number(sessionRisk?.getFieldValue?.("TAKE_PROFIT")),
       demoAuthorized: sessionRisk?.getFieldValue?.("DEMO_AUTHORIZED") === "TRUE",
     };
   };
+  const expectedContract = () => {
+    if (strategyId === "vertex-digits" || strategyId === "cadence-sequence") return { category: "digits", type: "matchesdiffers" };
+    if (strategyId === "regent-parity") return { category: "digits", type: "evenodd" };
+    return { category: "callput", type: "risefall" };
+  };
   const isSupportedPlan = () => {
-    const plan = currentPlan();
+    const plan = currentPlan(); const expected = expectedContract();
     return plan.strategyId === strategyId &&
-      ["multiplier", "multipliers"].includes(String(plan.tradeTypeCategory || "").toLowerCase()) &&
-      ["multiplier", "multipliers"].includes(String(plan.tradeType || "").toLowerCase()) &&
+      plan.marketCategory === "synthetic_index" && /^[A-Za-z0-9_]{2,30}$/.test(String(plan.marketSymbol || "")) &&
+      plan.tradeTypeCategory === expected.category && plan.tradeType === expected.type &&
       String(plan.contractType || "").toLowerCase() === "both" &&
-      Boolean(runState.currency) && plan.currency === runState.currency &&
-      String(plan.currency || "") === "USD" &&
-      Number.isSafeInteger(plan.multiplier) && plan.multiplier > 0 &&
-      Number.isFinite(plan.stake) && plan.stake > 0 &&
-      Number.isFinite(plan.perTradeStopLoss) && plan.perTradeStopLoss > 0 && plan.perTradeStopLoss <= 1000 &&
-      Number.isFinite(plan.perTradeTakeProfit) && plan.perTradeTakeProfit > 0 && plan.perTradeTakeProfit <= 1000 &&
-      Number.isFinite(plan.sessionStopLoss) && plan.sessionStopLoss >= plan.stake &&
-      plan.sessionStopLoss <= 1000 &&
+      Boolean(runState.currency) && plan.currency === runState.currency && plan.currency === "USD" &&
+      Number.isFinite(plan.stake) && plan.stake > 0 && plan.stake <= 1000 &&
+      Number.isFinite(plan.sessionStopLoss) && plan.sessionStopLoss >= plan.stake && plan.sessionStopLoss <= 1000 &&
       Number.isFinite(plan.sessionTakeProfit) && plan.sessionTakeProfit > 0 && plan.sessionTakeProfit <= 1000 &&
       plan.demoAuthorized === true;
   };
   const invalidPlanCode = plan => {
     if (!Number.isFinite(plan.stake) || plan.stake <= 0) return "BLOCKLY_STAKE_REQUIRED";
-    if (!Number.isFinite(plan.perTradeStopLoss) || plan.perTradeStopLoss <= 0 || plan.perTradeStopLoss > 1000) return "BLOCKLY_PER_TRADE_STOP_LOSS_REQUIRED";
-    if (!Number.isFinite(plan.perTradeTakeProfit) || plan.perTradeTakeProfit <= 0 || plan.perTradeTakeProfit > 1000) return "BLOCKLY_PER_TRADE_TAKE_PROFIT_REQUIRED";
     if (!Number.isFinite(plan.sessionStopLoss) || plan.sessionStopLoss <= 0 || plan.sessionStopLoss > 1000) return "BLOCKLY_SESSION_STOP_LOSS_REQUIRED";
     if (plan.sessionStopLoss < plan.stake) return "SESSION_STOP_LOSS_BELOW_STAKE";
     if (!Number.isFinite(plan.sessionTakeProfit) || plan.sessionTakeProfit <= 0 || plan.sessionTakeProfit > 1000) return "BLOCKLY_SESSION_TAKE_PROFIT_REQUIRED";
     if (plan.demoAuthorized !== true) return "BLOCKLY_DEMO_AUTHORIZATION_REQUIRED";
-    return "BLOCKLY_SETTINGS_NOT_READY";
+    return "BLOCKLY_CONTRACT_DOES_NOT_MATCH_STRATEGY";
   };
-  let lastRunActivationAt = 0;
+    let lastRunActivationAt = 0;
   const handleRun = event => {
     const touchActivation = event.type === "touchend" || (event.type === "pointerup" && event.pointerType === "touch");
     if (!touchActivation && event.type !== "click") return;

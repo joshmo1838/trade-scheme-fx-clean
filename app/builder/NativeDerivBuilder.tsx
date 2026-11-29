@@ -4,7 +4,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {STRATEGIES} from "@/lib/quantum/strategies";
 
 const editorOrigin="https://trade-scheme-fx-clean.vercel.app";
-const cleanEditorUrl=`${editorOrigin}/?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=run-label-1#bot_builder`;
+const cleanEditorUrl=`${editorOrigin}/?native_deriv=1&tsfx_video_workspace=1&tsfx_editor_revision=strategy-contracts-demo-1#bot_builder`;
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
@@ -41,10 +41,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
    const currency=serverCurrency||demoCurrency;
    const active=data.run?.desiredState==='running';
    const sameRun=active&&data.run?.botId===strategy?.id&&data.run?.workerConnected;
-   const parityWorkspace=strategy?.id==='regent-parity';
-   const note=parityWorkspace
-    ?'Deriv Digits Even/Odd blocks are available for building; Demo execution is not enabled for Digits.'
-    :!response.ok?(data.code||'Demo unavailable')
+   const note=!response.ok?(data.code||'Demo unavailable')
     :!strategy?'Video-matched Deriv Blockly parameters loaded in USD. Add to or edit this workspace.'
     :!data.controlsEnabled?'Demo execution is not enabled on the server.'
     :!currency?'Select a verified Deriv Demo account to load its currency.'
@@ -54,7 +51,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
    setMessage(note);
    frame.current?.contentWindow?.postMessage({
     source:'TSFX_TRADE_SCHEME_PARENT',type:'RUN_STATE',currency,
-    canRun:response.ok&&!!strategy?.id&&strategy.id!=='regent-parity'&&currency==='USD'&&data.controlsEnabled===true&&!active&&!busy&&Number(data.run?.restartCooldownSeconds||0)===0,
+    canRun:response.ok&&!!strategy?.id&&currency==='USD'&&data.controlsEnabled===true&&!active&&!busy&&Number(data.run?.restartCooldownSeconds||0)===0,
     running:!!sameRun,message:note,
    },'*');
   } catch {
@@ -104,7 +101,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
     setMessage('Blockly currency does not match your verified Demo account yet. Wait for currency sync, then try again.');
     return;
    }
-   if(data.type==='RUN'&&(!amountValid(data.plan?.sessionStopLoss)||!amountValid(data.plan?.sessionTakeProfit)||data.plan?.demoAuthorized!==true)){
+   if(data.type==='RUN'&&(!amountValid(data.plan?.stake)||!amountValid(data.plan?.sessionStopLoss)||Number(data.plan?.sessionStopLoss)<Number(data.plan?.stake)||!amountValid(data.plan?.sessionTakeProfit)||data.plan?.demoAuthorized!==true)){
     setMessage('Set both session limits and check Virtual Demo only in the Blockly Session Risk block.');
     return;
    }
@@ -115,7 +112,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
     try{
      const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
-      tradePlan:d.plan,
+      strategySettings:{marketCategory:data.plan?.marketCategory,marketSymbol:data.plan?.marketSymbol,currency:data.plan?.currency,tradeTypeCategory:data.plan?.tradeTypeCategory,tradeType:data.plan?.tradeType,contractType:data.plan?.contractType},
       expectedVersion:status?.run?.version??0,confirmVirtualDemoAutomation:data.plan?.demoAuthorized===true,
      }:{action,expectedVersion:status?.run?.version??0})});
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
