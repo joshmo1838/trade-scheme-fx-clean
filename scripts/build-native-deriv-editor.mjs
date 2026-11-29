@@ -526,16 +526,12 @@ const safetyShim = `<script>
       note = document.createElement("div");
       note.dataset.tsfxEditorGuidance = "true";
       note.setAttribute("role", "status");
-      note.style.cssText = "margin-left:auto;max-width:min(42vw,340px);overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;padding:8px 10px;color:#334155;font:600 11px/1.25 system-ui,sans-serif;white-space:nowrap";
+      note.style.cssText = "margin-left:auto;max-width:140px;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;padding:6px 8px;color:#334155;font:600 11px/1.25 system-ui,sans-serif;white-space:nowrap";
       header.appendChild(note);
     }
-    const linkedAccount = runState.linkedDerivConnected
-      ? "Demo linked · " + (runState.currency || "account verified")
-      : "Demo connection not verified";
-    const runGuidance = runState.running
-      ? (runState.workerConnected ? "Worker active" : "Connecting to worker")
-      : "Virtual Demo";
-    const guidance = linkedAccount + " · " + runGuidance;
+    const guidance = runState.linkedDerivConnected
+      ? "Demo · " + (runState.currency || "linked")
+      : "Demo unverified";
     if (note.textContent !== guidance) note.textContent = guidance;
   };
   const dismissFirstRunBuilderGuide = () => {
@@ -551,6 +547,27 @@ const safetyShim = `<script>
       skip.click();
     }
   };
+  const syncStrategyMenus = () => {
+    if (!strategyId) return;
+    const workspace = window.Blockly?.derivWorkspace;
+    const blocks = workspace?.getAllBlocks?.(false) || [];
+    const expected = expectedContract();
+    const categoryLabel = expected.category === "digits" ? "Digits" : "Up/Down";
+    const typeLabels = { callput: "Rise/Fall", matchesdiffers: "Matches/Differs", evenodd: "Even/Odd" };
+    const install = (field, options, value) => {
+      if (!field?.updateOptions) return;
+      const current = field.getOptions?.() || [];
+      if (field.getValue?.() === value && current.length === options.length && current.every((item, index) => item[1] === options[index][1])) return;
+      // TSFX_STRATEGY_STATIC_MENUS_V1: keep the selected bot's validated Deriv choices usable
+      // without starting a second account or market-data connection inside the iframe.
+      field.updateOptions(options, { default_value: value, should_pretend_empty: true, should_trigger_event: false });
+    };
+    const tradeType = blocks.find(block => block.type === "trade_definition_tradetype");
+    install(tradeType?.getField?.("TRADETYPECAT_LIST"), [[categoryLabel, expected.category]], expected.category);
+    install(tradeType?.getField?.("TRADETYPE_LIST"), [[typeLabels[expected.type] || expected.type, expected.type]], expected.type);
+    const contractType = blocks.find(block => block.type === "trade_definition_contracttype");
+    install(contractType?.getField?.("TYPE_LIST"), [["Both", "both"]], "both");
+  };
   const syncStakeCurrency = () => {
     const workspace = window.Blockly?.derivWorkspace;
     const optionBlocks = workspace?.getAllBlocks?.(false)?.filter(block => block.type === "trade_definition_multiplier") || [];
@@ -560,6 +577,7 @@ const safetyShim = `<script>
     }
   };
   const apply = () => {
+    syncStrategyMenus();
     syncStakeCurrency();
     if (!document.getElementById("tsfx-preview-auth-style")) {
       const style = document.createElement("style");
