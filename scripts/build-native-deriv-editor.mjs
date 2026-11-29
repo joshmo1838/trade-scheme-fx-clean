@@ -272,8 +272,9 @@ const safetyShim = `<script>
         stateLine.style.cssText = "display:block;color:#64748b;font-weight:500;margin-top:3px";
         const statusText = String(row.status||"").replaceAll("_"," ");
         const execution = Number.isFinite(Number(row.executionMs)) && row.executionMs !== null ? " · confirmed in "+(Number(row.executionMs)/1000).toFixed(1)+"s" : "";
+        const pending = Number.isFinite(Number(row.pendingMs)) && row.pendingMs !== null ? " · awaiting Deriv "+(Number(row.pendingMs)/1000).toFixed(1)+"s" : "";
         const settlement = Number.isFinite(Number(row.settlementMs)) && row.settlementMs !== null ? " · settled in "+(Number(row.settlementMs)/1000).toFixed(1)+"s" : "";
-        stateLine.textContent = statusText+execution+settlement;
+        stateLine.textContent = statusText+execution+pending+settlement;
         type.appendChild(stateLine);
         const spot = document.createElement("span");
         spot.style.cssText = "font-variant-numeric:tabular-nums";
