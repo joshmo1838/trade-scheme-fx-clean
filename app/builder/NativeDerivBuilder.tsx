@@ -17,6 +17,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
  const [status,setStatus]=useState<RunState|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('Checking the selected Deriv Demo account…');
+ const [feedback,setFeedback]=useState<string|null>(null);
  const [demoCurrency,setDemoCurrency]=useState<"USD"|"AUD"|null>(null);
 
  useEffect(()=>{
@@ -30,6 +31,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
   setSrc(strategy?base.replace('#bot_builder','&senfx_strategy='+encodeURIComponent(strategy.id)+'#bot_builder'):base);
  },[strategy]);
  const running=status?.run?.desiredState==='running';
+ useEffect(()=>{if(!feedback)return;const timer=window.setTimeout(()=>setFeedback(null),10000);return()=>clearTimeout(timer);},[feedback]);
 
  const refresh=useCallback(async()=>{
   try {
@@ -89,26 +91,31 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
      BLOCKLY_SESSION_TAKE_PROFIT_REQUIRED:'Set a session take profit from $0.01 to $1,000 in the Blockly Session Risk block.',
      BLOCKLY_DEMO_AUTHORIZATION_REQUIRED:'Check Virtual Demo only in the Blockly Session Risk block.',
     };
-    setMessage(planMessages[String(data.code)]||String(data.code||'Invalid Blockly settings.'));
+    const note=planMessages[String(data.code)]||String(data.code||'Invalid Blockly settings.');
+    setMessage(note);if(embedded)setFeedback(note);
     return;
    }
    if(data.type!=='RUN'&&data.type!=='STOP')return;
    if(data.type==='RUN'&&(!strategy||data.plan?.strategyId!==strategy.id)){
-    setMessage('Select a current supported strategy before starting Demo. A new custom Blockly bot needs server validation first.');
+    const note='Select a current supported strategy before starting Demo. A new custom Blockly bot needs server validation first.';
+    setMessage(note);if(embedded)setFeedback(note);
     return;
    }
    if(data.type==='RUN'&&(!demoCurrency||data.plan?.currency!==demoCurrency)){
-    setMessage('Blockly currency does not match your verified Demo account yet. Wait for currency sync, then try again.');
+    const note='Blockly currency does not match your verified Demo account yet. Wait for currency sync, then try again.';
+    setMessage(note);if(embedded)setFeedback(note);
     return;
    }
    if(data.type==='RUN'&&(!amountValid(data.plan?.stake)||!amountValid(data.plan?.sessionStopLoss)||Number(data.plan?.sessionStopLoss)<Number(data.plan?.stake)||!amountValid(data.plan?.sessionTakeProfit)||data.plan?.demoAuthorized!==true)){
-    setMessage('Set both session limits and check Virtual Demo only in the Blockly Session Risk block.');
+    const note='Set both session limits and check Virtual Demo only in the Blockly Session Risk block.';
+    setMessage(note);if(embedded)setFeedback(note);
     return;
    }
    void(async()=>{
     setBusy(true);
     const action=data.type==='RUN'?'start':'stop';
-    setMessage(action==='start'?'Submitting Blockly Demo run…':'Submitting Blockly Demo stop…');
+    const submitting=action==='start'?'Submitting Blockly Demo run…':'Submitting Blockly Demo stop…';
+    setMessage(submitting);if(embedded)setFeedback(submitting);
     try{
      const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
@@ -117,9 +124,10 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
      }:{action,expectedVersion:status?.run?.version??0})});
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
      const rejectionMessage=result.code==='DEMO_CURRENCY_MISMATCH'?'Blockly currency does not match your selected Deriv Demo account. Wait for currency sync, then try again.':result.code==='DEMO_BALANCE_BELOW_SESSION_LIMITS'?'Your Demo balance is below the stake or a session limit. Lower the values or reset your virtual Demo balance.':result.code==='VERIFIED_DEMO_BALANCE_UNAVAILABLE'?'Could not verify the Demo balance. Check the selected account and try again.':result.code==='VERIFIED_DEMO_ACCOUNT_REQUIRED'?'Select an active Deriv Demo account before running.':String(result.code||'Run rejected');
-     setMessage(response.ok?(action==='start'?'Demo run request accepted; waiting for the worker.':'Stop request accepted.'):rejectionMessage);
+     const outcome=response.ok?(action==='start'?'Demo run request accepted; waiting for the worker.':'Stop request accepted.'):rejectionMessage;
+     setMessage(outcome);if(embedded)setFeedback(outcome);
      await refresh();
-    }catch{setMessage('Could not confirm the Demo command; check run status before retrying.');}
+    }catch{const note='Could not confirm the Demo command; check run status before retrying.';setMessage(note);if(embedded)setFeedback(note);}
     finally{setBusy(false);}
    })();
   };
@@ -142,6 +150,8 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
  const activeRun=status?.run?.desiredState==='running';
  return <main style={{position:embedded?'relative':'fixed',inset:embedded?'auto':'44px 0 0',width:embedded?'100%':'100vw',height:embedded?'calc(100dvh - 210px)':'calc(100dvh - 44px)',minHeight:embedded?420:0,overflow:'hidden',background:'#fff',display:'grid',gridTemplateRows:embedded?'minmax(0,1fr)':'48px minmax(0,1fr)',border:embedded?'1px solid #263b54':undefined,borderRadius:embedded?12:0}}>
   {!embedded&&<header style={{display:'flex',alignItems:'center',gap:'clamp(6px,2vw,16px)',padding:'0 10px',background:'#081525',color:'#eaf2ff',borderBottom:'1px solid #263b54',fontFamily:'system-ui,sans-serif',zIndex:20}}>{onBack?<button type="button" onClick={onBack} style={{color:'#8deaff',textDecoration:'none',fontSize:13,fontWeight:700,whiteSpace:'nowrap',background:'transparent',border:0,padding:0,cursor:'pointer'}}>← Bots</button>:<a href="/dashboard" style={{color:'#8deaff',textDecoration:'none',fontSize:13,fontWeight:700,whiteSpace:'nowrap'}}>← Workspace</a>}<strong style={{minWidth:0,maxWidth:'calc(100vw - 210px)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:13}}>{strategy?strategy.name+' · Deriv DBot':'Deriv DBot · Video Template'}</strong><span role="status" aria-live="polite" style={{marginLeft:'auto',fontSize:12}}>{message}</span><button type="button" disabled={!activeRun||busy} onClick={()=>void stopRun()} style={{minHeight:36,padding:'6px 10px',border:'1px solid #fb7185',borderRadius:8,background:activeRun?'#7f1d1d':'#334155',color:'#fff',fontWeight:700,fontSize:12,touchAction:'manipulation'}}>Emergency Stop</button></header>}
-  <div style={{minHeight:0,position:'relative'}}><iframe ref={frame} title={strategy?strategy.name+' Deriv DBot workspace':'Deriv DBot video template workspace'} src={src} sandbox="allow-scripts allow-downloads allow-same-origin" referrerPolicy="no-referrer" style={{display:'block',width:'100%',height:'100%',minHeight:0,border:0,background:'#fff'}}/></div>
+  <div style={{minHeight:0,position:'relative'}}><iframe ref={frame} title={strategy?strategy.name+' Deriv DBot workspace':'Deriv DBot video template workspace'} src={src} sandbox="allow-scripts allow-downloads allow-same-origin" referrerPolicy="no-referrer" style={{display:'block',width:'100%',height:'100%',minHeight:0,border:0,background:'#fff'}}/>
+   {embedded&&feedback&&<div role="status" aria-live="assertive" style={{position:'absolute',zIndex:50,top:8,left:'50%',transform:'translateX(-50%)',width:'max-content',maxWidth:'min(92%,620px)',padding:'10px 14px',border:'1px solid #38bdf8',borderRadius:10,background:'rgba(8,21,37,.96)',color:'#eaf2ff',boxShadow:'0 8px 24px rgba(0,0,0,.22)',font:'600 13px/1.4 system-ui,sans-serif',display:'flex',gap:12,alignItems:'center'}}><span>{feedback}</span><button type="button" aria-label="Dismiss message" onClick={()=>setFeedback(null)} style={{border:0,background:'transparent',color:'#bae6fd',fontSize:18,cursor:'pointer'}}>×</button></div>}
+  </div>
  </main>;
 }
