@@ -55,6 +55,7 @@ try {
   const hasSessionRiskBootstrap = builtIndex.includes("TSFX_SESSION_RISK_BLOCK_V1");
   const hasLiveResultCounters = builtIndex.includes("TSFX_LIVE_RESULT_COUNTERS_V1");
   const hasParentDerivConnection = builtIndex.includes("TSFX_PARENT_DERIV_CONNECTION_V1");
+  const hasMemoryOnlyStorage = builtIndex.includes("TSFX_BLOCKLY_MEMORY_ONLY_STORAGE_V1");
   const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
   const hasUsdCurrencyPatch = currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1");
   const clientStore = await readFile(path.join(source, "src/stores/client-store.ts"), "utf8");
@@ -64,7 +65,7 @@ try {
   const hasStaticEditorImports = appEntry.includes("TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1") && appRoot.includes("TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasLiveResultCounters || !hasParentDerivConnection || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasLiveResultCounters || !hasParentDerivConnection || !hasMemoryOnlyStorage || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
 } catch {
   rebuild = true;
 }
@@ -224,6 +225,7 @@ await cp(dist, destination, { recursive: true });
 
 const localStorageShim = `<script>
 (() => {
+  const isolatedBlockly = new URLSearchParams(window.location.search).get("native_deriv") === "1";
   const memoryStorage = () => {
     const values = new Map();
     return {
@@ -236,6 +238,12 @@ const localStorageShim = `<script>
     };
   };
   for (const name of ["localStorage", "sessionStorage"]) {
+    if (isolatedBlockly) {
+      // TSFX_BLOCKLY_MEMORY_ONLY_STORAGE_V1: the embedded editor cannot reuse a separate Deriv login.
+      try { Object.defineProperty(window, name, { configurable: true, value: memoryStorage() }); }
+      catch { try { window[name].clear(); } catch {} }
+      continue;
+    }
     try { window[name].setItem("__tsfx_check", "1"); window[name].removeItem("__tsfx_check"); }
     catch { Object.defineProperty(window, name, { configurable: false, value: memoryStorage() }); }
   }
