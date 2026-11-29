@@ -49,7 +49,7 @@ export async function GET(request:NextRequest){
   const now=Date.now(),lease=new Date(data?.lease_expires_at||0).getTime(),heartbeat=new Date(data?.heartbeat_at||0).getTime();
   const workerConnected=!!data&&data.mode==='running'&&data.observed_state==='running'&&lease>now&&heartbeat>now-15000&&heartbeat<=now+5000;
   const version=data?.mode==='stopped'?Number(data.control_version)-1:Number(data?.control_version);
-  const orders=data?.bot_id?await db.from('quantum_demo_bot_orders').select('id,signal_kind,market_symbol,contract_type,stake,status,profit,ask_price,payout,buy_price,sell_price,currency,duration,duration_unit,buy_requested_at,contract_id,buy_transaction_id,created_at,opened_at,settled_at').eq('user_id',userId).eq('control_version',version).eq('bot_id',data.bot_id).order('created_at',{ascending:false}).limit(200):null;
+  const orders=data?.bot_id?await db.from('quantum_demo_bot_orders').select('id,signal_kind,market_symbol,contract_type,stake,status,profit,ask_price,payout,buy_price,sell_price,entry_spot,exit_spot,currency,duration,duration_unit,buy_requested_at,contract_id,buy_transaction_id,created_at,opened_at,settled_at').eq('user_id',userId).eq('control_version',version).eq('bot_id',data.bot_id).order('created_at',{ascending:false}).limit(200):null;
   if(orders?.error)return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);
   let demoCurrency:string|null=null;
   if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'){
@@ -73,7 +73,7 @@ export async function GET(request:NextRequest){
    settledAt:x.settled_at,contractId:x.contract_id,buyTransactionId:x.buy_transaction_id,
    askPrice:x.ask_price===null?null:Number(x.ask_price),payout:x.payout===null?null:Number(x.payout),
    buyPrice:x.buy_price===null?null:Number(x.buy_price),sellPrice:x.sell_price===null?null:Number(x.sell_price),
-   entrySpot:null,exitSpot:null,
+   entrySpot:x.entry_spot===null?null:Number(x.entry_spot),exitSpot:x.exit_spot===null?null:Number(x.exit_spot),
    executionMs:x.buy_requested_at&&x.opened_at?Math.max(0,new Date(x.opened_at).getTime()-new Date(x.buy_requested_at).getTime()):null,
    settlementMs:x.opened_at&&x.settled_at?Math.max(0,new Date(x.settled_at).getTime()-new Date(x.opened_at).getTime()):null,
    profit:x.profit===null?null:Number(x.profit),
