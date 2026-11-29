@@ -79,7 +79,7 @@ export default function MasterWorkspace(){
   return <div className={`${styles.shell} ${(tab==='Bot Builder'||selectedStrategy)?styles.builderFullscreen:''}`}>
     <nav className={styles.nav} aria-label="Trading tools">
       {modules.map(module=><button key={module} aria-pressed={tab===module} onClick={()=>{
-        router.replace(module==='Bot Builder'?'/dashboard?senfx_strategy='+DEFAULT_BLOCKLY_STRATEGY:'/dashboard');
+        router.replace(module==='Bot Builder'?'/dashboard?tool=builder':'/dashboard');
         setTab(module);
       }}>{module}</button>)}
     </nav>
