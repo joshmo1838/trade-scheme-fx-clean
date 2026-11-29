@@ -212,3 +212,10 @@
     font:500 10px/1.2 system-ui,sans-serif;
   }
 }
+
+
+/* Keep the account/balance header visible while the phone Blockly workspace fills the remaining screen. */
+.workspaceVideo .workspaceTopbar{position:sticky;top:0;z-index:1301}
+@media(max-width:768px){
+  .builderFullscreen{top:54px;bottom:0;height:auto;padding:0 0 env(safe-area-inset-bottom)}
+}
