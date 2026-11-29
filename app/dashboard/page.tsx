@@ -3,7 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import TradingWorkspace from "./trading-workspace";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({searchParams}:{searchParams:Promise<{tool?:string;senfx_strategy?:string}>|{tool?:string;senfx_strategy?:string}}) {
+  const params=await searchParams;
+  if(params?.tool==="builder"&&!params?.senfx_strategy) redirect("/dashboard?senfx_strategy=regent-parity");
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
