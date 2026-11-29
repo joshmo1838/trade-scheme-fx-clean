@@ -43,7 +43,7 @@ export default function QuantumBotCatalog({premium=false}:Props){
           <small className={styles.quantumBotTier}>{tier}</small>
           <h3>{bot.name}</h3>
           <p>{descriptions[bot.id]||bot.rule}</p>
-          <Link className={styles.quantumBotLoad} href={'/dashboard?senfx_strategy='+encodeURIComponent(bot.id)}>
+          <Link className={styles.quantumBotLoad} href={tier==='FREE BOT'?'/builder/free?senfx_strategy='+encodeURIComponent(bot.id):'/dashboard?senfx_strategy='+encodeURIComponent(bot.id)}>
             <span>LOAD BOT</span><span aria-hidden="true">⇩</span>
           </Link>
         </article>;
