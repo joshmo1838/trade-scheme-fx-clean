@@ -48,7 +48,7 @@ try {
   const entryName = (await readdir(jsDirectory)).find(name => /^index(?:\.[\w-]+)?\.js$/.test(name));
   if (!entryName) throw new Error("Deriv entry bundle is missing");
   const entry = await readFile(path.join(jsDirectory, entryName), "utf8");
-  const hasStartupFallback = entry.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V1") || await containsFileText(jsDirectory, "TSFX_BLOCKLY_STARTUP_FALLBACK_V1");
+  const hasStartupFallback = entry.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V2") || await containsFileText(jsDirectory, "TSFX_BLOCKLY_STARTUP_FALLBACK_V2");
   const workspaceSource = await readFile(path.join(source, "src/external/bot-skeleton/scratch/dbot.js"), "utf8");
   const hasFreshWorkspaceReset = workspaceSource.includes("TSFX_FRESH_DERIV_WORKSPACE_V2");
   const hasSessionRiskBootstrap = (await readFile(path.join(destination, "index.html"), "utf8")).includes("TSFX_SESSION_RISK_BLOCK_V1");
@@ -133,6 +133,12 @@ const patchVendorStartup = async () => {
     const fallbackAnchor = "        const fallback = window.setTimeout(() => {\n            initializeStoresOnce();";
     if (!appContent.includes(fallbackAnchor)) throw new Error("Deriv Blockly startup fallback anchor changed; update the startup patch.");
     appContent = appContent.replace(fallbackAnchor, `        const fallback = window.setTimeout(() => {\n            ${fallbackLog}\n            initializeStoresOnce();`);
+  }
+  if (!appContent.includes("TSFX_BLOCKLY_STARTUP_FALLBACK_V2")) {
+    const blockingFallback = `        const fallback = window.setTimeout(() => {\n            ${fallbackLog}\n            initializeStoresOnce();\n            setIsLoading(false);\n        }, 8000);`;
+    const recoverableFallback = `        const fallback = window.setTimeout(() => {\n            console.info("TSFX_BLOCKLY_STARTUP_FALLBACK_V2: always clear the editor loading screen.");\n            try { initializeStoresOnce(); }\n            catch (error) { console.error("Blockly startup initialization failed; showing the editor shell.", error); }\n            finally { setIsLoading(false); }\n        }, 8000);`;
+    if (!appContent.includes(blockingFallback)) throw new Error("Recoverable Blockly startup fallback anchor changed.");
+    appContent = appContent.replace(blockingFallback, recoverableFallback);
   }
   await writeFile(appContentPath, appContent);
 
