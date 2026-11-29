@@ -12,18 +12,17 @@ test("readiness does not incorrectly claim broker integration is absent", () => 
   assert.match(readiness, /DEMO_BROKER_BUY_SAFETY_HOLD/);
 });
 
-test("readiness checks authentication and server-only pilot allowlist", () => {
+test("readiness checks authentication and leaves account authorization to the shared Deriv connection", () => {
   assert.match(readiness, /supabase\.auth\.getUser\(\)/);
-  assert.match(readiness, /isAuthorizedDemoPilot\(/);
-  assert.match(readiness, /process\.env\.DERIV_DEMO_PILOT_USER_ID/);
   assert.match(readiness, /AUTH_REQUIRED/);
-  assert.match(readiness, /DEMO_PILOT_NOT_AUTHORIZED/);
+  assert.match(readiness, /LINKED_DEMO_ACCOUNT_VERIFICATION_REQUIRED/);
+  assert.doesNotMatch(readiness, /isAuthorizedDemoPilot|DERIV_DEMO_PILOT_USER_ID|DEMO_PILOT_NOT_AUTHORIZED/);
 });
 
 test("readiness checks separate execution and purchase switches, always fails closed", () => {
   assert.match(readiness, /DERIV_DEMO_TRADING_ENABLED === "true"/);
   assert.match(readiness, /DERIV_DEMO_BROKER_BUY_ENABLED === "true"/);
-  assert.match(readiness, /ACCOUNT_AND_DATABASE_VERIFICATION_REQUIRED/);
+  assert.match(readiness, /LINKED_DEMO_ACCOUNT_VERIFICATION_REQUIRED/);
   assert.match(readiness, /ready: false/);
   assert.match(readiness, /"Cache-Control": "no-store"/);
   assert.doesNotMatch(readiness, /session\.request\("buy"/);
