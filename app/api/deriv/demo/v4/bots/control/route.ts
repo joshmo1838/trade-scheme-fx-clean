@@ -97,15 +97,19 @@ export async function POST(request:NextRequest){
   if(!body||typeof body!=='object'||Array.isArray(body)||!['start','stop','reconcile'].includes(String(body.action)))return rejectControl('UNKNOWN_CONTROL_ACTION',400);
   console.info('[quantum-demo-control] command received',{action:String(body.action),hasBlocklySettings:body.strategySettings!==undefined,hasLegacyPlan:body.tradePlan!==undefined});
   const {userId,db,failureCode}=await serverContext();if(!userId||!db){const code=failureCode||'SIGNED_IN_DEMO_PILOT_REQUIRED';return rejectControl(code,code==='SIGNED_IN_REQUIRED'?401:403);}
-  const {data:current,error:readError}=await db.from('quantum_demo_bot_control').select('account_id,control_version').eq('user_id',userId).maybeSingle();
+  const {data:current,error:readError}=await db.from('quantum_demo_bot_control').select('account_id,control_version,mode,observed_state,heartbeat_at,lease_expires_at,last_error').eq('user_id',userId).maybeSingle();
   if(readError)return rejectControl('QUANTUM_DEMO_SCHEMA_NOT_RELEASED',503);
+  const controlNow=Date.now(),controlHeartbeat=Date.parse(current?.heartbeat_at||''),controlLease=Date.parse(current?.lease_expires_at||'');
+  const workerFresh=current?.mode==='running'&&current?.observed_state==='running'&&controlLease>controlNow&&controlHeartbeat>controlNow-15000&&controlHeartbeat<=controlNow+5000;
+  const reconnectReason=String(current?.last_error||'');
+  const disconnected=current?.mode==='stopped'?/disconnect|connection|worker|lease|heartbeat|not active|timeout/i.test(reconnectReason):!workerFresh;
 
   if(body.action==='reconcile'){
    const context=await getDerivDemoContext();
    if(context.user.id!==userId||context.account.account_type!=='demo')return rejectControl('VERIFIED_DEMO_ACCOUNT_REQUIRED',403);
    if(!current||current.account_id!==context.account.account_id)return rejectControl('DEMO_ACCOUNT_CHANGED',409);
    const {data:pendingOrders,error:ordersError}=await db.from('quantum_demo_bot_orders')
-    .select('id,account_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,status')
+    .select('id,account_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,reconnect_sell_requested_at,status')
     .eq('user_id',userId).eq('account_id',context.account.account_id).in('status',['buy_unknown','open'])
     .order('created_at',{ascending:true}).limit(2);
    if(ordersError)return rejectControl('DEMO_RECONCILIATION_LEDGER_UNAVAILABLE',503);
@@ -152,7 +156,31 @@ export async function POST(request:NextRequest){
      const expected={contractId:purchase.contractId,market:order.market_symbol,contractType:order.contract_type,
       stake:Number(order.stake),currency:order.currency||'USD',accountId:order.account_id,buyTransactionId:purchase.buyTransactionId,
       ...(order.barrier!==null?{barrier:order.barrier}:{}),...(order.multiplier!==null?{multiplier:Number(order.multiplier)}:{})};
-     const final=verifiedFinalContract(contract,expected);
+     let final=verifiedFinalContract(contract,expected);
+     if(!final&&order.status==='open'&&disconnected&&contract?.is_valid_to_sell===1&&!order.reconnect_sell_requested_at){
+      const {data:claim,error:claimError}=await db.from('quantum_demo_bot_orders')
+       .update({reconnect_sell_requested_at:new Date().toISOString(),updated_at:new Date().toISOString()})
+       .eq('id',order.id).eq('status','open').is('reconnect_sell_requested_at',null).select('id').maybeSingle();
+      if(claimError)throw Error('Reconnect close could not be reserved safely.');
+      if(claim?.id){
+       console.info('[quantum-demo-control] reconnect market close requested',{orderId:order.id,contractId:purchase.contractId});
+       const sellReply=await session.request<any>('sell',{sell:Number(purchase.contractId),price:0},10000);
+       const receipt=sellReply?.sell;
+       const saleTx=String(receipt?.transaction_id||'');
+       const soldFor=Number(receipt?.sold_for);
+       if(String(receipt?.contract_id)===purchase.contractId&&String(receipt?.reference_id)===purchase.buyTransactionId&&
+        /^[0-9]{3,100}$/.test(saleTx)&&Number.isFinite(soldFor)&&soldFor>=0){
+        const soldReply=await session.request<any>('proposal_open_contract',{proposal_open_contract:1,contract_id:Number(purchase.contractId)},10000);
+        const soldContract=soldReply?.proposal_open_contract;
+        if(soldContract?.is_sold===1&&soldContract?.status==='sold'&&
+         String(soldContract?.transaction_ids?.buy)===purchase.buyTransactionId&&
+         String(soldContract?.transaction_ids?.sell)===saleTx&&
+         Math.abs(Number(soldContract?.sell_price)-soldFor)<=0.011){
+         final=verifiedFinalContract(soldContract,expected);
+        }
+       }
+      }
+     }
      if(final){
       const {data:settlement,error:settlementError}=await db.rpc('quantum_demo_settle',{
        p_user_id:userId,p_order_id:order.id,p_contract_id:final.contractId,p_tx_id:purchase.buyTransactionId,
