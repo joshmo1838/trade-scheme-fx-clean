@@ -5,7 +5,7 @@ import { signals } from '../../lib/quantum/research.ts';
 import { mapQuantumDemoSignal } from '../../lib/quantum/demo-contracts.mjs';
 import { freeBotDigitsSignal, freeBotMartingaleStake, freeBotRiseFallSignal } from '../../lib/quantum/free-bot-digits-strategy.mjs';
 import { contractAvailabilityReason } from '../../lib/quantum/contract-availability.mjs';
-import { demoExecutionReadiness, demoQuoteExpectedValue } from '../../lib/quantum/demo-execution-eligibility.mjs';
+import { demoExecutionReadiness, demoQuoteExpectedValue, demoQuoteObservedRate } from '../../lib/quantum/demo-execution-eligibility.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
 import { isVerifiedDemoAccount, isFreshPublicTick, validBrokerProposal, verifiedBuyResponse, verifiedFinalContract, safeToPurchase } from '../../lib/quantum/demo-worker-safety.mjs';
 import { isWithinEntryWindow, mergeTickWindow, QUANTUM_DEMO_HISTORY_SIZE, ticksFromHistoryMessage } from './tick-window.mjs';
@@ -60,6 +60,15 @@ async function readControl() {
   if (error) throw Error('Control ledger unavailable.');
   return data;
 }
+async function researchPilotOpen() {
+  const { data, error } = await db.from('quantum_demo_pilot_window')
+    .select('pilot_user_id,started_at,expires_at,closed_at')
+    .eq('singleton', true).maybeSingle();
+  if (error) throw Error('Admin Demo pilot window could not be verified.');
+  return !!data && data.pilot_user_id === USER && !!data.started_at &&
+    !data.closed_at && Number.isFinite(Date.parse(data.expires_at)) &&
+    Date.parse(data.expires_at) > Date.now();
+}
 async function acquireLease(row) {
   const result = await rpc('quantum_demo_worker_heartbeat', { p_user_id: USER, p_worker_id: WORKER_ID, p_version: row.control_version });
   return result?.owned === true;
@@ -111,6 +120,12 @@ async function unresolvedCount() {
   if ([quantum,demo,legacy].some(x => x.error || !Number.isInteger(x.count))) throw Error('Shared Demo order ledger cannot be verified.');
   return quantum.count + demo.count + legacy.count;
 }
+async function cancelUnattemptedReservation(orderId) {
+  const { data, error } = await db.from('quantum_demo_bot_orders')
+    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+    .eq('id', orderId).eq('status', 'reserved').is('buy_requested_at', null).select('id').maybeSingle();
+  if (error || !data?.id) throw Error('Expired entry reservation could not be safely released.');
+}
 async function recordProblem(reason) { lastError = reason; await db.from('quantum_demo_bot_control').update({ last_error: reason.slice(0,180), updated_at: new Date().toISOString() }).eq('user_id', USER); }
 async function recordNoEntry(code) {
   const now = Date.now();
@@ -118,13 +133,6 @@ async function recordNoEntry(code) {
   lastNoEntryCode = code; lastNoEntryAt = now;
   await recordProblem('No entry: ' + code);
   log('No entry', code);
-}
-async function cancelUnattemptedReservation(orderId) {
-  const { data, error } = await db.from('quantum_demo_bot_orders')
-    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-    .eq('id', orderId).eq('status', 'reserved').is('buy_requested_at', null)
-    .select('id').maybeSingle();
-  if (error || !data?.id) throw Error('Stale Demo reservation could not be safely released.');
 }
 async function blocklyRiskStake(row) {
   if (!row.trade_plan || row.trade_plan.contractFamily !== 'OPTIONS') return { allowed: true, stake: Number(row.stake) };
@@ -274,7 +282,7 @@ async function executeCandidate(row, candidate, signal) {
   try {
     const latest = await readControl();
     if (!latest || latest.mode !== 'running' || latest.control_version !== row.control_version || latest.bot_id !== candidate.botId || latest.account_id !== row.account_id || !await acquireLease(row)) throw Error('Run stopped or worker lease changed before quote.');
-    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
+      if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
     const currency = row.currency || 'USD';
     const market = row.market_symbol || 'R_100';
     const risk = await blocklyRiskStake(row);
@@ -297,9 +305,12 @@ async function executeCandidate(row, candidate, signal) {
       plan?.marketCategory === row.market_category && plan?.duration === 1 &&
       plan?.durationUnit === 't' && plan?.tradeTypeCategory === 'digits' &&
       plan?.tradeType === 'evenodd';
+    const pilotResearchMode = !isExplicitBlocklyPlan && await researchPilotOpen();
     const readiness = isExplicitBlocklyPlan
       ? { allowed: true, code: null, evidence: null }
-      : demoExecutionReadiness(strategy, configuration);
+      : pilotResearchMode
+        ? { allowed: true, code: null, evidence: null }
+        : demoExecutionReadiness(strategy, configuration);
     if (!readiness.allowed) { await recordNoEntry(readiness.code); return; }
     const { token, account } = await readDemoAccount(stake, currency);
     if (account.account_id !== row.account_id) throw Error('Selected Demo account changed while the run was active.');
@@ -325,7 +336,9 @@ async function executeCandidate(row, candidate, signal) {
         const allowed = Number.isFinite(ask) && ask > 0 && Number.isFinite(payout) && payout - ask >= ask * 0.10;
         return { allowed, code: allowed ? null : 'BROKER_NET_PAYOUT_BELOW_10_PERCENT' };
       })()
-      : demoQuoteExpectedValue(readiness, quote);
+      : pilotResearchMode
+        ? demoQuoteObservedRate(signal, quote)
+        : demoQuoteExpectedValue(readiness, quote);
     if (!economics.allowed) { await recordNoEntry(economics.code); return; }
     const stillCurrent = signalForRun(row, history, STRATEGIES.findIndex(x => x.id === row.bot_id));
     if (stillCurrent.kind !== signal.kind || (stillCurrent.barrier ?? null) !== (signal.barrier ?? null)) { await recordProblem('Signal changed while the Demo quote was being prepared.'); return; }
@@ -338,11 +351,17 @@ async function executeCandidate(row, candidate, signal) {
     if (error || !created?.id) throw Error('Could not persist Demo proposal reservation.'); orderId = created.id;
     const reserve = await rpc('quantum_demo_reserve', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (reserve?.allowed !== true) { orderId = null; await recordProblem('Order reservation refused: ' + String(reserve?.code || 'UNKNOWN')); return; }
-    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await cancelUnattemptedReservation(orderId); orderId = null; await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
+    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
+      await cancelUnattemptedReservation(orderId); orderId = null;
+      await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return;
+    }
     const owned = await acquireLease(row); const unresolved = await unresolvedCount();
     const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: owned, accountVerified: isVerifiedDemoAccount(account, account.account_id, stake, currency), proposalVerified: validBrokerProposal(quote, stake, quoteIdentity) && quoteAt + QUOTE_LIFETIME_MS > Date.now(), unresolvedOrders: unresolved });
     if (!allowed || Date.now() - quoteAt > QUOTE_LIFETIME_MS) throw Error('Final Demo purchase gate failed or quote expired.');
-    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await cancelUnattemptedReservation(orderId); orderId = null; await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
+    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
+      await cancelUnattemptedReservation(orderId); orderId = null;
+      await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return;
+    }
     const marker = await rpc('quantum_demo_mark_attempt', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (marker?.allowed !== true) throw Error('Attempt marker refused; no purchase sent.'); marked = true;
     const afterMarker = await readControl();
@@ -409,12 +428,12 @@ function startFeed() {
     let msg; try { msg = JSON.parse(String(event.data)); } catch { scheduleFeedRetry(ws, 'Malformed public tick response; retry scheduled.'); return; }
     if (msg.error) { scheduleFeedRetry(ws, 'Deriv public feed rejected the selected market subscription; retry scheduled.'); return; }
     if (msg.msg_type === 'history') {
-      const historical = ticksFromHistoryMessage(msg, subscribedMarket, Date.now());
-      if (!historical.length) { scheduleFeedRetry(ws, 'Selected market history was invalid; retry scheduled.'); return; }
-      const merged = mergeTickWindow(history, historical, subscribedMarket, Date.now(), HISTORY_SIZE);
+      const cached = ticksFromHistoryMessage(msg, subscribedMarket, Date.now());
+      const previousSize = history.length;
+      const merged = mergeTickWindow(history, cached, subscribedMarket, Date.now(), HISTORY_SIZE);
       history.splice(0, history.length, ...merged);
-      lastTickEpoch = Math.max(lastTickEpoch, ...history.map(item => item.epoch));
-      log('Preloaded Deriv tick history', `${history.length}/${HISTORY_SIZE} ticks · fresh tick will trigger entry checks`);
+      lastTickEpoch = Math.max(lastTickEpoch, history.at(-1)?.epoch || 0);
+      log('Preloaded tick history', `${history.length}/${HISTORY_SIZE} ticks · ${previousSize ? 'live ticks preserved' : 'waiting for fresh tick'}`);
       return;
     }
     if (msg.msg_type !== 'tick') return;
