@@ -59,12 +59,15 @@ export async function GET(request:NextRequest){
   }
   const rows=orders?.data||[];
   const completed=rows.filter(x=>['won','lost','sold'].includes(x.status));
+  // Count early-sold contracts from their finalized profit as well as Deriv's
+  // terminal won/lost statuses, so every settled outcome lands in W/L totals.
+  const wins=completed.filter(x=>x.status==='won'||(x.status==='sold'&&Number(x.profit||0)>0)).length;
+  const losses=completed.filter(x=>x.status==='lost'||(x.status==='sold'&&Number(x.profit||0)<0)).length;
   const progress={
    tradesAttempted:rows.filter(x=>x.buy_requested_at!==null).length,
    pending:rows.filter(x=>['reserved','buy_unknown','open'].includes(x.status)).length,
    pendingContracts:rows.filter(x=>x.status==='open').map(x=>({contractId:x.contract_id,marketSymbol:x.market_symbol,stake:Number(x.stake),currency:x.currency||'USD',openedAt:x.opened_at})),
-   completed:completed.length,wins:completed.filter(x=>x.status==='won').length,
-   losses:completed.filter(x=>x.status==='lost').length,
+   completed:completed.length,wins,losses,
    netVirtualProfit:completed.reduce((sum,x)=>sum+Number(x.profit||0),0),
    latestContractId:completed.find(x=>x.contract_id)?.contract_id||null,
   };
