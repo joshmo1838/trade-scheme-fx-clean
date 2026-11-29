@@ -16,12 +16,13 @@ const flagsOn=()=>process.env.DERIV_DEMO_TRADING_ENABLED==='true'&&
  process.env.SENFX_QUANTUM_DEMO_CONTROL_ENABLED==='true'&&
  process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED==='true';
 
-async function serverContext():Promise<{userId:string|null;db:SupabaseClient|null}>{
+async function serverContext():Promise<{userId:string|null;db:SupabaseClient|null;failureCode?:string}>{
  const auth=await createClient();
  const {data:{user},error}=await auth.auth.getUser();
- if(error||!user||!isAuthorizedDemoPilot(user.id,process.env.DERIV_DEMO_PILOT_USER_ID))return {userId:null,db:null};
+ if(error||!user)return {userId:null,db:null,failureCode:'SIGNED_IN_REQUIRED'};
+ if(!isAuthorizedDemoPilot(user.id,process.env.DERIV_DEMO_PILOT_USER_ID))return {userId:null,db:null,failureCode:'DEMO_PILOT_ACCOUNT_REQUIRED'};
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
- if(!url||!key)return {userId:null,db:null};
+ if(!url||!key)return {userId:null,db:null,failureCode:'DEMO_DATABASE_UNAVAILABLE'};
  const db=createAdminClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  return {userId:user.id,db};
 }
@@ -43,7 +44,7 @@ function money(value:unknown){
 
 export async function GET(request:NextRequest){
  try{
-  const {userId,db}=await serverContext();if(!userId||!db)return denied('SIGNED_IN_DEMO_PILOT_REQUIRED',401);
+  const {userId,db,failureCode}=await serverContext();if(!userId||!db){const code=failureCode||'SIGNED_IN_DEMO_PILOT_REQUIRED';return denied(code,code==='SIGNED_IN_REQUIRED'?401:403);}
   const {data,error}=await db.from('quantum_demo_bot_control').select('account_id,mode,observed_state,control_version,heartbeat_at,lease_expires_at,bot_id,stake,session_stop_loss,session_take_profit,market_category,market_symbol,contract_family,multiplier,per_trade_stop_loss,per_trade_take_profit,last_error,stopped_at,updated_at').eq('user_id',userId).maybeSingle();
   if(error)return denied('QUANTUM_DEMO_SCHEMA_NOT_RELEASED',503);
   const now=Date.now(),lease=new Date(data?.lease_expires_at||0).getTime(),heartbeat=new Date(data?.heartbeat_at||0).getTime();
@@ -94,7 +95,7 @@ export async function POST(request:NextRequest){
   let body:Record<string,unknown>;try{body=JSON.parse(raw);}catch{return rejectControl('INVALID_JSON',400);}
   if(!body||typeof body!=='object'||Array.isArray(body)||!['start','stop'].includes(String(body.action)))return rejectControl('UNKNOWN_CONTROL_ACTION',400);
   console.info('[quantum-demo-control] command received',{action:String(body.action),hasBlocklySettings:body.strategySettings!==undefined,hasLegacyPlan:body.tradePlan!==undefined});
-  const {userId,db}=await serverContext();if(!userId||!db)return rejectControl('SIGNED_IN_DEMO_PILOT_REQUIRED',401);
+  const {userId,db,failureCode}=await serverContext();if(!userId||!db){const code=failureCode||'SIGNED_IN_DEMO_PILOT_REQUIRED';return rejectControl(code,code==='SIGNED_IN_REQUIRED'?401:403);}
   const {data:current,error:readError}=await db.from('quantum_demo_bot_control').select('account_id,control_version').eq('user_id',userId).maybeSingle();
   if(readError)return rejectControl('QUANTUM_DEMO_SCHEMA_NOT_RELEASED',503);
   if(body.action==='stop'){
