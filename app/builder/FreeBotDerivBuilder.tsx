@@ -12,7 +12,7 @@ type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|nu
 
 export default function NativeDerivBuilder({connectionStatus="Not connected"}:{connectionStatus?:string}) {
  const frame=useRef<HTMLIFrameElement>(null);
- const [src,setSrc]=useState(`${editorOrigin}/?native_deriv_free=1&senfx_scope=free&tsfx_fresh=1&tsfx_new_bot=1#bot_builder`);
+ const [src,setSrc]=useState(`/?native_deriv_free=1&senfx_scope=free&tsfx_fresh=1&tsfx_new_bot=1#bot_builder`);
  const [strategy,setStrategy]=useState<(typeof STRATEGIES)[number]|null>(null);
  const [status,setStatus]=useState<RunState|null>(null);
  const [busy,setBusy]=useState(false);
@@ -68,7 +68,7 @@ export default function NativeDerivBuilder({connectionStatus="Not connected"}:{c
 
  useEffect(()=>{
   const onMessage=(event:MessageEvent)=>{
-   if(!trustedEditorOrigins.has(event.origin)||event.source!==frame.current?.contentWindow||event.data?.source!=='TSFX_BLOCKLY')return;
+   if((event.origin!==window.location.origin&&!trustedEditorOrigins.has(event.origin))||event.source!==frame.current?.contentWindow||event.data?.source!=='TSFX_BLOCKLY')return;
    const data=event.data;
    if(data.type==='PLAN_ERROR'){
     const planMessages:Record<string,string>={

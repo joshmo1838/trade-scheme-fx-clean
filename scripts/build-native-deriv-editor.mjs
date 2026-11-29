@@ -54,9 +54,12 @@ try {
   const hasSessionRiskBootstrap = (await readFile(path.join(destination, "index.html"), "utf8")).includes("TSFX_SESSION_RISK_BLOCK_V1");
   const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
   const hasUsdCurrencyPatch = currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1");
+  const appEntry = await readFile(path.join(source, "src/app/App.tsx"), "utf8");
+  const appRoot = await readFile(path.join(source, "src/app/app-root.tsx"), "utf8");
+  const hasStaticEditorImports = appEntry.includes("TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1") && appRoot.includes("TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasUsdCurrencyPatch;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasUsdCurrencyPatch || !hasStaticEditorImports;
 } catch {
   rebuild = true;
 }
@@ -121,6 +124,34 @@ const patchVendorStartup = async () => {
     appContent = appContent.replace(fallbackAnchor, `        const fallback = window.setTimeout(() => {\n            ${fallbackLog}\n            initializeStoresOnce();`);
   }
   await writeFile(appContentPath, appContent);
+
+  // The outer suspense screen waits forever on iOS when a lazy editor chunk
+  // is delayed or served from a stale alias. Import the three boot-critical
+  // editor components in the entry bundle so Blockly can mount from one
+  // deployment's initial assets.
+  const appEntryPath = path.join(source, "src/app/App.tsx");
+  let appEntry = await readFile(appEntryPath, "utf8");
+  if (!appEntry.includes("TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1")) {
+    const reactImport = "import { lazy, Suspense } from 'react';";
+    const lazyImports = "const Layout = lazy(() => import('../components/layout'));\nconst AppRoot = lazy(() => import('./app-root'));";
+    if (!appEntry.includes(reactImport) || !appEntry.includes(lazyImports)) throw new Error("Deriv App lazy-import anchors changed; update the static editor import patch.");
+    appEntry = appEntry.replace(reactImport, "import { Suspense } from 'react';\nimport Layout from '../components/layout';\nimport AppRoot from './app-root';");
+    appEntry = appEntry.replace(lazyImports, "// TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1: include the workspace shell in the initial editor bundle.");
+    await writeFile(appEntryPath, appEntry);
+  }
+
+  const appRootPath = path.join(source, "src/app/app-root.tsx");
+  let appRoot = await readFile(appRootPath, "utf8");
+  if (!appRoot.includes("TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1")) {
+    const reactImport = "import { lazy, Suspense, useEffect, useRef, useState } from 'react';";
+    const observerImport = "import { observer } from 'mobx-react-lite';";
+    const lazyImport = "const AppContent = lazy(() => import('./app-content'));";
+    if (!appRoot.includes(reactImport) || !appRoot.includes(observerImport) || !appRoot.includes(lazyImport)) throw new Error("Deriv AppRoot lazy-import anchors changed; update the static editor import patch.");
+    appRoot = appRoot.replace(reactImport, "import { Suspense, useEffect, useRef, useState } from 'react';");
+    appRoot = appRoot.replace(observerImport, `${observerImport}\nimport AppContent from './app-content';`);
+    appRoot = appRoot.replace(lazyImport, "// TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1: include Blockly content with the initial editor bundle.");
+    await writeFile(appRootPath, appRoot);
+  }
 
   const appStorePath = path.join(source, "src/stores/app-store.ts");
   let appStore = await readFile(appStorePath, "utf8");
