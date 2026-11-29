@@ -44,7 +44,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
    const active=data.run?.desiredState==='running';
    const sameBot=active&&data.run?.botId===strategy?.id;
    const sameRun=sameBot&&data.run?.workerConnected;
-   const note=!response.ok?(data.code||'Demo unavailable')
+   const note=!response.ok?(['SIGNED_IN_DEMO_PILOT_REQUIRED','DEMO_PILOT_ACCOUNT_REQUIRED','DEMO_PILOT_NOT_AUTHORIZED'].includes(String(data.code))?'Use the Deriv Demo account linked to Trade Scheme.':data.code||'Demo unavailable')
     :!strategy?'Video-matched Deriv Blockly parameters loaded in USD. Add to or edit this workspace.'
     :!data.controlsEnabled?'Demo execution is not enabled on the server.'
     :!currency?'Waiting for Trade Scheme to confirm the linked Demo account currency.'
