@@ -81,7 +81,7 @@ export default function NativeDerivBuilder({embedded=false,onBack}:{embedded?:bo
   return()=>{live=false;clearInterval(timer);};
  },[]);
 
- useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),4000);return()=>clearInterval(timer);},[refresh]);
+ useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2000);return()=>clearInterval(timer);},[refresh]);
 
  useEffect(()=>{
   const onMessage=(event:MessageEvent)=>{
