@@ -54,12 +54,14 @@ try {
   const hasSessionRiskBootstrap = (await readFile(path.join(destination, "index.html"), "utf8")).includes("TSFX_SESSION_RISK_BLOCK_V1");
   const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
   const hasUsdCurrencyPatch = currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1");
+  const clientStore = await readFile(path.join(source, "src/stores/client-store.ts"), "utf8");
+  const hasUsdDefaultCurrency = clientStore.includes("TSFX_BLOCKLY_DEFAULT_CURRENCY_USD_V1");
   const appEntry = await readFile(path.join(source, "src/app/App.tsx"), "utf8");
   const appRoot = await readFile(path.join(source, "src/app/app-root.tsx"), "utf8");
   const hasStaticEditorImports = appEntry.includes("TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1") && appRoot.includes("TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasUsdCurrencyPatch || !hasStaticEditorImports;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
 } catch {
   rebuild = true;
 }
@@ -73,6 +75,15 @@ const patchVendorStartup = async () => {
     if (!currencyUtils.includes(currencySetter)) throw new Error("Deriv currency setter changed; update the USD Blockly currency patch.");
     currencyUtils = currencyUtils.replace(currencySetter, usdCurrencySetter);
     await writeFile(currencyUtilsPath, currencyUtils);
+  }
+
+  const clientStorePath = path.join(source, "src/stores/client-store.ts");
+  let clientStore = await readFile(clientStorePath, "utf8");
+  if (!clientStore.includes("TSFX_BLOCKLY_DEFAULT_CURRENCY_USD_V1")) {
+    const currencyAnchor = "    currency = 'AUD';";
+    if (!clientStore.includes(currencyAnchor)) throw new Error("Deriv client currency default changed; update the USD Blockly currency patch.");
+    clientStore = clientStore.replace(currencyAnchor, "    // TSFX_BLOCKLY_DEFAULT_CURRENCY_USD_V1: match the USD Demo Blockly session before account data loads.\n    currency = 'USD';");
+    await writeFile(clientStorePath, clientStore);
   }
 
   const appContentPath = path.join(source, "src/app/app-content.jsx");

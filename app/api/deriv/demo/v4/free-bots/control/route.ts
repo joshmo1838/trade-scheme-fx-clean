@@ -42,7 +42,7 @@ export async function GET(request:NextRequest){
   const workerConnected=!!data&&data.mode==='running'&&data.observed_state==='running'&&lease>now&&heartbeat>now-15000&&heartbeat<=now+5000;
   const version=data?.mode==='stopped'?Number(data.control_version)-1:Number(data?.control_version);
   const orders=data?.bot_id?await db.from('quantum_demo_bot_orders').select('status,profit,buy_requested_at,contract_id').eq('user_id',userId).eq('control_version',version).eq('bot_id',data.bot_id).order('created_at',{ascending:false}).limit(200):null;
-  if(orders?.error)return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);
+  if(orders?.error){console.error('[quantum-demo-free-control] order status query failed',{code:orders.error.code||'unknown',message:orders.error.message.slice(0,240)});return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);}
   let demoCurrency:string|null=null;
   if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'){
    try{const verified=await getDerivDemoContext();if(verified.user.id===userId&&verified.account.account_type==='demo'&&['USD','AUD'].includes(verified.account.currency))demoCurrency=verified.account.currency;}catch{}
