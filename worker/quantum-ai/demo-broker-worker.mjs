@@ -150,11 +150,11 @@ async function blocklyRiskStake(row) {
   return { ...result, consecutiveLosses: losses };
 }
 const DIGIT_STRATEGY_MODELS = new Set(['DIGIT_ANALYSIS','ODD_EVEN','SEQUENTIAL_ANALYSIS']);
-function signalForRun(row, history, strategyIndex) {
+function signalForRun(row, history, index) {
   if (row.trade_plan?.contractFamily === 'OPTIONS') return freeBotDigitsSignal(history, row.trade_plan);
-  const strategy = STRATEGIES[strategyIndex];
+  const strategy = STRATEGIES[index];
   if (row.contract_family !== 'MULTIPLIER' && !DIGIT_STRATEGY_MODELS.has(strategy?.model)) return freeBotRiseFallSignal(history);
-  return signals(history)[strategyIndex];
+  return signals(history)[index];
 }
 const numericContractSpot = value => {
   if (value === null || value === undefined || value === '') return null;
