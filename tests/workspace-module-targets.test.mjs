@@ -39,7 +39,7 @@ test("the animated outer workspace stays intact and Deriv DBot opens as its own 
   const shellCss=readFileSync(join(process.cwd(),"app/dashboard/v4/workspace.module.css"),"utf8");
   const bot=readFileSync(join(process.cwd(),"app/builder/NativeDerivBuilder.tsx"),"utf8");
   assert.match(workspace,/useState<WorkspaceModule>\('Dashboard'\)/);
-  assert.match(workspace,/router\.replace\(module==='Bot Builder'\?'\/dashboard\?tool=builder':'\/dashboard'\)/);
+  assert.match(workspace,/router\.replace\(module==='Bot Builder'\?'\/dashboard\?senfx_strategy='\+DEFAULT_BLOCKLY_STRATEGY:'\/dashboard'\)/);
   assert.match(workspace,/styles\.waveTwo/);
   assert.match(shellCss,/\.hero/);
   assert.match(shellCss,/@keyframes drift/);

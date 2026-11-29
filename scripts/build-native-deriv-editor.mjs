@@ -271,18 +271,18 @@ const safetyShim = `<script>
     style.textContent = "@media(max-width:768px){.bot{--bot-content-height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px));--tab-content-height-mobile:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}.main{height:calc(var(--tsfx-mobile-vh,100dvh) - 60px)}.bot-builder{height:max(400px,calc(var(--tsfx-mobile-vh,100dvh) - 126px))}#scratch_div{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 140px))!important}.bot-builder .injectionDiv{height:max(360px,calc(var(--tsfx-mobile-vh,100dvh) - 164px))!important}}";
     (document.head || document.documentElement).appendChild(style);
   }
-  let runState = { canRun: false, running: false, workerConnected: false, linkedDerivConnected: false, currency: null, message: "Checking the selected Trade Scheme FX Demo account…", activity: [], progress: null };
+  let runState = { canRun: false, running: false, workerConnected: false, linkedDerivConnected: false, currency: null, message: "Using the Deriv Demo account linked to Trade Scheme…", activity: [], progress: null };
   let nativeStatusNodes = [];
   let nativeStatusLastSearchAt = 0;
   const syncNativeRunStatus = () => {
     if (!nativeStatusNodes.some(node => node.isConnected) && Date.now() - nativeStatusLastSearchAt > 1500) {
       nativeStatusLastSearchAt = Date.now();
       nativeStatusNodes = [...document.querySelectorAll("span,div,p")].filter(node =>
-        node.childElementCount === 0 && /^(?:Bot is not running|Bot is running|Demo run accepted · connecting to worker|Demo worker active · scanning safely)$/i.test((node.textContent || "").trim())
+        node.childElementCount === 0 && /^(?:Bot is not running|Bot is running|Linked Deriv Demo · Trade Scheme worker starting|Linked Deriv Demo · Trade Scheme worker active)$/i.test((node.textContent || "").trim())
       );
     }
     const label = !runState.running ? "Bot is not running" :
-      runState.workerConnected ? "Demo worker active · scanning safely" : "Demo run accepted · connecting to worker";
+      runState.workerConnected ? "Linked Deriv Demo · Trade Scheme worker active" : "Linked Deriv Demo · Trade Scheme worker starting";
     for (const node of nativeStatusNodes) if (node.isConnected && node.textContent !== label) node.textContent = label;
   };
   const renderLiveTransactions = () => {
@@ -309,7 +309,7 @@ const safetyShim = `<script>
     const live = document.createElement("div");
     live.style.cssText = "display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:8px 9px;margin-bottom:8px;border-radius:8px;background:#171e29;color:#dbe6f5;font-weight:700";
     const state = document.createElement("span");
-    state.textContent = !runState.running ? "Demo run stopped" : runState.workerConnected ? "Demo run active · scanning safely" : "Connecting to Demo worker";
+    state.textContent = !runState.running ? "Demo run stopped" : runState.workerConnected ? "Linked Deriv Demo · Trade Scheme worker scanning safely" : "Connecting to Demo worker";
     const counts = document.createElement("span");
     counts.style.cssText = "color:#98a9be;font-variant-numeric:tabular-nums";
     counts.textContent = (progress.tradesAttempted||0)+" trades · "+(progress.pending||0)+" pending · "+(progress.wins||0)+" won · "+(progress.losses||0)+" lost";
