@@ -7,7 +7,7 @@ import { freeBotDigitsSignal, freeBotMartingaleStake, freeBotRiseFallSignal } fr
 import { resolveContractAvailability } from '../../lib/quantum/contract-availability.mjs';
 import { demoExecutionReadiness, demoQuoteExpectedValue, demoQuoteObservedRate } from '../../lib/quantum/demo-execution-eligibility.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
-import { isVerifiedDemoAccount, isFreshPublicTick, validBrokerProposal, verifiedBuyResponse, verifiedFinalContract, safeToPurchase } from '../../lib/quantum/demo-worker-safety.mjs';
+import { isVerifiedDemoAccount, isFreshPublicTick, validBrokerProposal, verifiedBuyResponse, verifiedFinalContract, finalContractFailureReason, safeToPurchase } from '../../lib/quantum/demo-worker-safety.mjs';
 import { isWithinEntryWindow, mergeTickWindow, QUANTUM_DEMO_HISTORY_SIZE, ticksFromHistoryMessage } from './tick-window.mjs';
 
 const FLAGS = ['DERIV_DEMO_TRADING_ENABLED','DERIV_DEMO_BROKER_BUY_ENABLED','SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED'];
@@ -329,7 +329,14 @@ async function reconcilePendingOrders() {
         log('Open Demo contract reconciled and settled', final.finalStatus + ' · ' + final.contractId);
       } else {
         log(contract?.is_sold
-          ? 'Deriv marked the contract sold but final settlement identity did not verify; keeping it pending'
+          ? 'Deriv marked the contract sold but settlement verification failed (' + finalContractFailureReason(contract, {
+            contractId: transaction.contractId, market: order.market_symbol,
+            contractType: order.contract_type, stake: Number(order.stake),
+            currency: order.currency || 'USD', accountId: order.account_id,
+            buyTransactionId: transaction.buyTransactionId,
+            ...(order.barrier !== null ? { barrier: order.barrier } : {}),
+            ...(order.multiplier !== null ? { multiplier: Number(order.multiplier) } : {})
+          }) + '); keeping it pending'
           : 'Deriv contract is still open; keeping it pending',
           String(transaction.contractId) + ' · sold=' + Boolean(contract?.is_sold) +
           ' · status=' + String(contract?.status || 'unknown'));
