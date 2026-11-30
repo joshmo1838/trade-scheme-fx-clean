@@ -20,6 +20,10 @@ type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|nu
 
 export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBack,strategyId}:{embedded?:boolean;fullscreen?:boolean;onBack?:()=>void;strategyId?:string|null}={}) {
  const frame=useRef<HTMLIFrameElement>(null);
+ const audioContext=useRef<AudioContext|null>(null);
+ const soundEnabled=useRef(true);
+ const executedTradesSeen=useRef<Set<string>|null>(null);
+ const lastErrorSeen=useRef<string|null>(null);
  const strategy=STRATEGIES.find(item=>item.id===strategyId)||null;
  const editorBaseUrl=cleanEditorUrl.replace('#bot_builder','&tsfx_new_bot=1#bot_builder');
  const src=strategy?editorBaseUrl.replace('#bot_builder','&senfx_strategy='+encodeURIComponent(strategy.id)+'#bot_builder'):editorBaseUrl;
@@ -28,9 +32,49 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('Using the Deriv Demo account linked to Trade Scheme…');
  const [feedback,setFeedback]=useState<string|null>(null);
+ const [feedbackError,setFeedbackError]=useState(false);
  const [demoCurrency,setDemoCurrency]=useState<"USD"|"AUD"|null>(null);
 
  const running=status?.run?.desiredState==='running';
+ const primeTradeSound=()=>{
+  try{
+   const AudioContextType=window.AudioContext;
+   if(!AudioContextType)return;
+   audioContext.current??=new AudioContextType();
+   if(audioContext.current.state==='suspended')void audioContext.current.resume().catch(()=>{});
+  }catch{}
+ };
+ const playTradeSound=()=>{
+  if(!soundEnabled.current)return;
+  primeTradeSound();
+  const context=audioContext.current;
+  if(!context)return;
+  const play=()=>{
+   if(!soundEnabled.current)return;
+   try{
+    const oscillator=context.createOscillator();
+    const gain=context.createGain();
+    oscillator.type='sine';
+    oscillator.frequency.setValueAtTime(660,context.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(880,context.currentTime+0.09);
+    gain.gain.setValueAtTime(0.0001,context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.035,context.currentTime+0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001,context.currentTime+0.16);
+    oscillator.connect(gain);gain.connect(context.destination);
+    oscillator.start();oscillator.stop(context.currentTime+0.17);
+   }catch{}
+  };
+  if(context.state==='running')play();else void context.resume().then(play).catch(()=>{});
+ };
+ useEffect(()=>{
+  const onSoundSetting=(event:Event)=>{
+   const enabled=(event as CustomEvent<{enabled?:boolean}>).detail?.enabled===true;
+   soundEnabled.current=enabled;
+   if(enabled)primeTradeSound();
+  };
+  window.addEventListener('tsfx:trade-sound',onSoundSetting);
+  return()=>window.removeEventListener('tsfx:trade-sound',onSoundSetting);
+ },[]);
  useEffect(()=>{if(!feedback)return;const timer=window.setTimeout(()=>setFeedback(null),10000);return()=>clearTimeout(timer);},[feedback]);
 
  const refresh=useCallback(async()=>{
@@ -38,6 +82,18 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
    const response=await fetch(controlApi,{credentials:'same-origin',cache:'no-store'});
    const data:RunState=await response.json();
    setStatus(data);
+   const executionError=data.run?.botId===strategy?.id?data.run.lastError:null;
+   if(executionError){
+    if(lastErrorSeen.current!==executionError){lastErrorSeen.current=executionError;if(embedded){setFeedback(executionError);setFeedbackError(true);}}
+   }else lastErrorSeen.current=null;
+   const confirmedTrades=(data.run?.botId===strategy?.id?data.run.activity||[]:[])
+    .filter(order=>!!(order.openedAt||order.buyTransactionId)).map(order=>order.id);
+   if(executedTradesSeen.current===null)executedTradesSeen.current=new Set(confirmedTrades);
+   else for(const orderId of confirmedTrades){
+    if(executedTradesSeen.current.has(orderId))continue;
+    executedTradesSeen.current.add(orderId);
+    playTradeSound();
+   }
    const serverCurrency=data.demoCurrency==='USD'||data.demoCurrency==='AUD'?data.demoCurrency:null;
    if(serverCurrency)setDemoCurrency(serverCurrency);
    const currency=serverCurrency||demoCurrency;
@@ -107,30 +163,31 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
     };
     const code=String(data.code||'');
     const note=code==='SELECT_CURRENT_BOT_FIRST'?'Choose a bot from the catalog before running.':planMessages[code]||code||'Invalid Blockly settings.';
-    setMessage(note);if(embedded&&code!=='SELECT_CURRENT_BOT_FIRST')setFeedback(note);
+    setMessage(note);if(embedded&&code!=='SELECT_CURRENT_BOT_FIRST'){setFeedback(note);setFeedbackError(true);}
     return;
    }
    if(data.type!=='RUN'&&data.type!=='STOP')return;
    if(data.type==='RUN'&&(!strategy||data.plan?.strategyId!==strategy.id)){
     const note='Select a current supported strategy before starting Demo. A new custom Blockly bot needs server validation first.';
-    setMessage(note);if(embedded)setFeedback(note);
+    setMessage(note);if(embedded){setFeedback(note);setFeedbackError(true);}
     return;
    }
    if(data.type==='RUN'&&(!demoCurrency||data.plan?.currency!==demoCurrency)){
     const note='Waiting for Trade Scheme to sync the linked Demo account currency. No separate Blockly connection is needed.';
-    setMessage(note);if(embedded)setFeedback(note);
+    setMessage(note);if(embedded){setFeedback(note);setFeedbackError(false);}
     return;
    }
    if(data.type==='RUN'&&(!amountValid(data.plan?.stake)||!amountValid(data.plan?.sessionStopLoss)||Number(data.plan?.sessionStopLoss)<Number(data.plan?.stake)||!amountValid(data.plan?.sessionTakeProfit)||data.plan?.demoAuthorized!==true)){
     const note='Set both session limits and check Virtual Demo only in the Blockly Session Risk block.';
-    setMessage(note);if(embedded)setFeedback(note);
+    setMessage(note);if(embedded){setFeedback(note);setFeedbackError(true);}
     return;
    }
    void(async()=>{
+    if(data.type==='RUN')primeTradeSound();
     setBusy(true);
     const action=data.type==='RUN'?'start':'stop';
     const submitting=action==='start'?'Submitting Blockly Demo run…':'Submitting Blockly Demo stop…';
-    setMessage(submitting);if(embedded)setFeedback(submitting);
+    setMessage(submitting);if(embedded){setFeedback(submitting);setFeedbackError(false);}
     try{
      const response=await fetch(controlApi,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
@@ -140,9 +197,9 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
      const rejectionMessage=result.code==='DEMO_CURRENCY_MISMATCH'?'Waiting for Trade Scheme to sync the linked Demo account currency.':result.code==='DEMO_BALANCE_BELOW_SESSION_LIMITS'?'Your Demo balance is below the stake or a session limit. Lower the values or reset your virtual Demo balance.':result.code==='VERIFIED_DEMO_BALANCE_UNAVAILABLE'?'Could not verify the Demo balance. Check the selected account and try again.':result.code==='VERIFIED_DEMO_ACCOUNT_REQUIRED'?'Select an active Deriv Demo account before running.':String(result.code||'Run rejected');
      const outcome=response.ok?(action==='start'?'Trade Scheme Demo run accepted; worker starting.':'Stop request accepted.'):rejectionMessage;
-     setMessage(outcome);if(embedded&&!response.ok)setFeedback(outcome);
+     setMessage(outcome);if(embedded&&!response.ok){setFeedback(outcome);setFeedbackError(true);}
      await refresh();
-    }catch{const note='Could not confirm the Demo command; check run status before retrying.';setMessage(note);if(embedded)setFeedback(note);}
+    }catch{const note='Could not confirm the Demo command; check run status before retrying.';setMessage(note);if(embedded){setFeedback(note);setFeedbackError(true);}}
     finally{setBusy(false);}
    })();
   };
@@ -156,9 +213,10 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
   try{
    const response=await fetch(controlApi,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop',expectedVersion:status.run?.version??0})});
    const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
-   setMessage(response.ok?'Stop requested. Any submitted or uncertain contract still needs reconciliation.':String(result.code||'Stop not confirmed.'));
+   const note=response.ok?'Stop requested. Any submitted or uncertain contract still needs reconciliation.':String(result.code||'Stop not confirmed.');
+   setMessage(note);if(embedded&&!response.ok){setFeedback(note);setFeedbackError(true);}
    await refresh();
-  }catch{setMessage('Could not confirm stop. Refresh status and reconcile any open contract before retrying.');}
+  }catch{const note='Could not confirm stop. Refresh status and reconcile any open contract before retrying.';setMessage(note);if(embedded){setFeedback(note);setFeedbackError(true);}}
   finally{setBusy(false);}
  };
 
@@ -166,7 +224,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
  return <main className={fullscreen?"tsfx-mobile-builder-main":undefined} style={{position:embedded?'relative':'fixed',inset:embedded?'auto':'44px 0 0',width:embedded?'100%':'100vw',height:fullscreen?'100%':embedded?'calc(100dvh - 210px)':'calc(100dvh - 44px)',minHeight:fullscreen?0:embedded?420:0,overflow:'hidden',background:'#fff',display:'grid',gridTemplateRows:fullscreen?'var(--tsfx-mobile-builder-header-height,0px) minmax(0,1fr)':embedded?'minmax(0,1fr)':'48px minmax(0,1fr)',border:embedded?'1px solid #263b54':undefined,borderRadius:embedded?12:0}}>
   {(!embedded||fullscreen)&&<header className={fullscreen?'tsfx-mobile-fullscreen-header':undefined} style={{display:'flex',alignItems:'center',gap:'clamp(6px,2vw,16px)',padding:'0 10px',background:'#081525',color:'#eaf2ff',borderBottom:'1px solid #263b54',fontFamily:'system-ui,sans-serif',zIndex:20}}>{onBack?<button data-builder-back type="button" aria-label="Back to workspace" onClick={onBack} style={{color:'#8deaff',textDecoration:'none',fontSize:13,fontWeight:700,whiteSpace:'nowrap',background:'transparent',border:0,padding:0,cursor:'pointer'}}>← Bots</button>:<a data-builder-back href="/dashboard" style={{color:'#8deaff',textDecoration:'none',fontSize:13,fontWeight:700,whiteSpace:'nowrap'}}>← Workspace</a>}<strong data-builder-title style={{minWidth:0,maxWidth:'calc(100vw - 210px)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:13}}>{strategy?strategy.name+' · Deriv DBot':'Deriv DBot · Video Template'}</strong><span data-builder-status role="status" aria-live="polite" style={{marginLeft:'auto',fontSize:12}}>{message}</span><button data-builder-stop type="button" aria-label="Emergency Stop" disabled={!activeRun||busy} onClick={()=>void stopRun()} style={{minHeight:36,padding:'6px 10px',border:'1px solid #fb7185',borderRadius:8,background:activeRun?'#7f1d1d':'#334155',color:'#fff',fontWeight:700,fontSize:12,touchAction:'manipulation'}}>{fullscreen?"Stop":"Emergency Stop"}</button></header>}
   <div style={{minHeight:0,position:'relative'}}><iframe ref={frame} title={strategy?strategy.name+' Deriv DBot workspace':'Deriv DBot video template workspace'} src={src} sandbox="allow-scripts allow-downloads allow-same-origin" referrerPolicy="no-referrer" style={{display:'block',width:'100%',height:'100%',minHeight:0,border:0,background:'#fff'}}/>
-   {embedded&&feedback&&<div role="status" aria-live="assertive" style={{position:'absolute',zIndex:50,top:80,left:'50%',transform:'translateX(-50%)',width:'max-content',maxWidth:'min(92%,620px)',padding:'10px 14px',border:'1px solid #38bdf8',borderRadius:10,background:'rgba(8,21,37,.96)',color:'#eaf2ff',boxShadow:'0 8px 24px rgba(0,0,0,.22)',font:'600 13px/1.4 system-ui,sans-serif',display:'flex',gap:12,alignItems:'center'}}><span>{feedback}</span><button type="button" aria-label="Dismiss message" onClick={()=>setFeedback(null)} style={{border:0,background:'transparent',color:'#bae6fd',fontSize:18,cursor:'pointer'}}>×</button></div>}
+   {embedded&&feedback&&<div role={feedbackError?'alert':'status'} aria-live={feedbackError?'assertive':'polite'} style={{position:'absolute',zIndex:50,top:10,left:'50%',transform:'translateX(-50%)',width:'max-content',maxWidth:'min(92%,620px)',padding:'10px 14px',border:`1px solid ${feedbackError?'#fb7185':'#38bdf8'}`,borderRadius:10,background:'rgba(8,21,37,.97)',color:'#eaf2ff',boxShadow:feedbackError?'0 8px 28px rgba(190,24,93,.28)':'0 8px 24px rgba(0,0,0,.22)',font:'600 13px/1.4 system-ui,sans-serif',display:'flex',gap:12,alignItems:'center'}}><span>{feedbackError?'⚠ ':''}{feedback}</span><button type="button" aria-label="Dismiss message" onClick={()=>setFeedback(null)} style={{border:0,background:'transparent',color:'#bae6fd',fontSize:18,cursor:'pointer'}}>×</button></div>}
   </div>
  </main>;
 }
