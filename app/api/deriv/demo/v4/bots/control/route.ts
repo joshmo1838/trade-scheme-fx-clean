@@ -44,7 +44,7 @@ function money(value:unknown){
 export async function GET(request:NextRequest){
  try{
   const {userId,db,failureCode}=await serverContext();if(!userId||!db){const code=failureCode||'SIGNED_IN_DEMO_PILOT_REQUIRED';return denied(code,code==='SIGNED_IN_REQUIRED'?401:403);}
-  const {data,error}=await db.from('quantum_demo_bot_control').select('account_id,mode,observed_state,control_version,heartbeat_at,lease_expires_at,bot_id,stake,session_stop_loss,session_take_profit,market_category,market_symbol,contract_family,multiplier,per_trade_stop_loss,per_trade_take_profit,last_error,stopped_at,updated_at').eq('user_id',userId).maybeSingle();
+  const {data,error}=await db.from('quantum_demo_bot_control').select('account_id,mode,observed_state,control_version,heartbeat_at,lease_expires_at,bot_id,stake,session_stop_loss,session_take_profit,market_category,market_symbol,contract_family,multiplier,per_trade_stop_loss,per_trade_take_profit,trade_plan,last_error,stopped_at,updated_at').eq('user_id',userId).maybeSingle();
   if(error)return denied('QUANTUM_DEMO_SCHEMA_NOT_RELEASED',503);
   const now=Date.now(),lease=new Date(data?.lease_expires_at||0).getTime(),heartbeat=new Date(data?.heartbeat_at||0).getTime();
   const workerConnected=!!data&&data.mode==='running'&&data.observed_state==='running'&&lease>now&&heartbeat>now-15000&&heartbeat<=now+5000;
@@ -86,7 +86,7 @@ export async function GET(request:NextRequest){
    profit:x.profit===null?null:Number(x.profit),
   }));
   return NextResponse.json({ok:true,mode:'virtual-deriv-demo-only',botCount:STRATEGIES.length,
-   run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,activity,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
+   run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),martingaleMultiplier:Number(data.trade_plan?.martingaleMultiplier||1),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,activity,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
    controlsEnabled:flagsOn(),realMoneySupported:false,demoCurrency,
    message:workerConnected?'Current 4.0 Demo worker lease is fresh; contract IDs and settlements are read from the server order ledger.':'No current 4.0 Demo worker lease is attached.'
   },{headers:noStore});
@@ -194,7 +194,7 @@ export async function POST(request:NextRequest){
   if(!flagsOn())return rejectControl('QUANTUM_DEMO_EXECUTION_NOT_RELEASED',503);
   if(body.confirmVirtualDemoAutomation!==true||!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<0)return rejectControl('EXPLICIT_CURRENT_BOT_AND_DEMO_CONSENT_REQUIRED',400);
   let plan:BlocklyPlan|null=null;
-  let strategySettings:{marketCategory:'synthetic_index'|'cryptocurrency';marketSymbol:string;currency:'USD';tradeTypeCategory:string;tradeType:string;contractType:string}|null=null;
+  let strategySettings:{marketCategory:'synthetic_index'|'cryptocurrency';marketSymbol:string;currency:'USD';tradeTypeCategory:string;tradeType:string;contractType:string;martingaleMultiplier?:number}|null=null;
   if(body.strategySettings!==undefined&&body.tradePlan!==undefined)return rejectControl('AMBIGUOUS_BLOCKLY_EXECUTION_PLAN',400);
   if(body.strategySettings!==undefined){
    const settings=body.strategySettings as Record<string,unknown>;
@@ -204,7 +204,9 @@ export async function POST(request:NextRequest){
       typeof settings.marketSymbol!=='string'||!/^[A-Za-z0-9_]{2,30}$/.test(settings.marketSymbol)||
       settings.currency!=='USD'||settings.tradeTypeCategory!==expected.category||settings.tradeType!==expected.type||String(settings.contractType).toLowerCase()!=='both')
      return rejectControl('BLOCKLY_CONTRACT_DOES_NOT_MATCH_STRATEGY',400);
-   strategySettings={marketCategory:settings.marketCategory,marketSymbol:settings.marketSymbol,currency:'USD',tradeTypeCategory:expected.category,tradeType:expected.type,contractType:'both'};
+   const recovery= settings.martingaleMultiplier===undefined?undefined:Number(settings.martingaleMultiplier);
+   if(recovery!==undefined&&(!Number.isFinite(recovery)||recovery<1||recovery>10||Math.round(recovery*100)!==recovery*100))return rejectControl('INVALID_MARTINGALE_MULTIPLIER',400);
+   strategySettings={marketCategory:settings.marketCategory,marketSymbol:settings.marketSymbol,currency:'USD',tradeTypeCategory:expected.category,tradeType:expected.type,contractType:'both',...(recovery!==undefined?{martingaleMultiplier:recovery}:{})};
   }else if(body.tradePlan!==undefined){
    if(!body.tradePlan||typeof body.tradePlan!=='object')return rejectControl('BLOCKLY_PLAN_AND_DEMO_CONSENT_REQUIRED',400);
    const normalized:{ok:boolean;code?:string;plan?:BlocklyPlan}=normalizeBlocklyExecutionPlan(body.tradePlan);
@@ -227,7 +229,9 @@ export async function POST(request:NextRequest){
    if(stake!==plan.stake||stopLoss!==plan.sessionStopLoss||takeProfit!==plan.sessionTakeProfit)return rejectControl('BLOCKLY_RISK_SETTINGS_MISMATCH',400);
    result=await db.rpc('quantum_demo_start_blockly',{p_user_id:userId,p_account_id:context.account.account_id,p_expected_version:body.expectedVersion,p_plan:plan});
   }else if(strategySettings){
-   result=await db.rpc('quantum_demo_start_strategy',{p_user_id:userId,p_account_id:context.account.account_id,p_expected_version:body.expectedVersion,p_bot_id:body.botId,p_market_category:strategySettings.marketCategory,p_market_symbol:strategySettings.marketSymbol,p_currency:strategySettings.currency,p_stake:stake,p_stop_loss:stopLoss,p_take_profit:takeProfit});
+   result=strategySettings.martingaleMultiplier!==undefined
+    ?await db.rpc('quantum_demo_start_strategy_recovery',{p_user_id:userId,p_account_id:context.account.account_id,p_expected_version:body.expectedVersion,p_bot_id:body.botId,p_market_category:strategySettings.marketCategory,p_market_symbol:strategySettings.marketSymbol,p_currency:strategySettings.currency,p_stake:stake,p_stop_loss:stopLoss,p_take_profit:takeProfit,p_martingale_multiplier:strategySettings.martingaleMultiplier})
+    :await db.rpc('quantum_demo_start_strategy',{p_user_id:userId,p_account_id:context.account.account_id,p_expected_version:body.expectedVersion,p_bot_id:body.botId,p_market_category:strategySettings.marketCategory,p_market_symbol:strategySettings.marketSymbol,p_currency:strategySettings.currency,p_stake:stake,p_stop_loss:stopLoss,p_take_profit:takeProfit});
   }else result=await db.rpc('quantum_demo_control',{p_user_id:userId,p_account_id:context.account.account_id,p_action:'start',p_expected_version:body.expectedVersion,p_bot_id:body.botId,p_stake:stake,p_stop_loss:stopLoss,p_take_profit:takeProfit});
   const {data,error}=result;
   if(error||data?.ok!==true)return rejectControl(String(data?.code||'DEMO_RUN_REJECTED'),409);

@@ -8,6 +8,7 @@ import {STRATEGIES} from '@/lib/quantum/strategies';
 import type {CSSProperties} from 'react';
 import QuantumLiveCharts from './QuantumLiveCharts';
 import QuantumBotCatalog from './QuantumBotCatalog';
+import ProAIDemoWorkspace from './ProAIDemoWorkspace';
 import LiveCandleChart from '@/app/components/LiveCandleChart';
 import {modules,moduleTargets,type WorkspaceModule} from './registry';
 import styles from './workspace.module.css';
@@ -33,7 +34,7 @@ const themes:Record<string,{color:string;icon:string;description:string}>={
   Charts:{color:'#34d399',icon:'▥',description:'Public-market candles'},
   'Bot Builder':{color:'#22d3ee',icon:'▦',description:'Official Deriv Blockly'},
   'Free Bots':{color:'#60a5fa',icon:'◇',description:'Build from blank Blockly blocks'},
-  'Auto AI':{color:'#a78bfa',icon:'✦',description:'Golden Rule validation'},
+  'Auto AI':{color:'#a78bfa',icon:'✦',description:'AI scanner and owner-authorized Demo controls'},
 };
 
 function ModuleArt({name}:{name:string}){
@@ -119,16 +120,17 @@ export default function MasterWorkspace(){
 
         {!selectedStrategy&&tab==='Premium AI Bots'&&<QuantumBotCatalog premium/>}
         {!selectedStrategy&&tab==='Free Bots'&&<QuantumBotCatalog/>}
+        {!selectedStrategy&&tab==='Auto AI'&&<ProAIDemoWorkspace/>}
 
         {!selectedStrategy&&tab==='Automated'&&<><QuantumBotCatalog/><QuantumLiveCharts/></>}
         {!selectedStrategy&&tab==='Charts'&&<><div className={styles.chartFrame}><LiveCandleChart embedded/></div><QuantumLiveCharts/></>}
-        {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&tab!=='Automated'&&tab!=='Charts'&&tab!=='Premium AI Bots'&&tab!=='Free Bots'&&<ToolLaunch module={tab}/>}
+        {!selectedStrategy&&tab!=='Dashboard'&&tab!=='Bot Builder'&&tab!=='Automated'&&tab!=='Charts'&&tab!=='Premium AI Bots'&&tab!=='Free Bots'&&tab!=='Auto AI'&&<ToolLaunch module={tab}/>}
       </section>
       {!selectedStrategy&&<aside className={styles.side}>
-        <h3>Session</h3><p>Current 4.0 strategy references are available in the bot library and Deriv Blockly. Demo execution remains separate.</p>
+        <h3>Session</h3><p>The Pro AI workspace uses the current strategy contract mapping and server verified Deriv Demo controls.</p>
         <Link href="/bot-library">Open current 4.0 bot library</Link>
         <Link href="/strategy-library">Open 100 Strategy Research Library</Link>
-        <p className={styles.sideSafety}>Real-money trading is disabled. Research tools do not place orders.</p>
+        <p className={styles.sideSafety}>Real-money execution is disabled. Demo orders require explicit authorization and server checks.</p>
       </aside>}
     </div>
     {orb&&<div className={styles.assistant}><h3>AI Market Scanner</h3><p>Research and public-market indicators.</p><Link href="/ai-scanner">Open market analysis ↗</Link><button onClick={()=>setOrb(false)}>Close</button></div>}
