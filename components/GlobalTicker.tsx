@@ -2,10 +2,10 @@
 import { usePathname } from "next/navigation";
 import MarketTicker from "@/components/MarketTicker";
 
-/** The landing page places the market ticker below its navigation, as in the video.
- * Other routes retain the existing global ticker unchanged.
- */
+/** Keep the public market ticker off trading and builder screens. */
 export default function GlobalTicker() {
   const pathname = usePathname();
-  return pathname === "/" ? null : <MarketTicker />;
+  const tradingWorkspace = pathname === "/dashboard";
+  const botBuilder = pathname.startsWith("/builder/");
+  return pathname === "/" || tradingWorkspace || botBuilder ? null : <MarketTicker />;
 }
