@@ -21,7 +21,7 @@ const time=(value:string|null)=>value?new Date(value).toLocaleTimeString(): '—
 const duration=(value:number|null)=>value===null?'—':value<1000?`${value} ms`:`${(value/1000).toFixed(1)} s`;
 
 export default function ProAIDemoWorkspace(){
- const [mode,setMode]=useState<'chooser'|'entry'|'pro'>('entry');
+ const [mode,setMode]=useState<'chooser'|'entry'|'pro'>('chooser');
  const [strategyId,setStrategyId]=useState(QUANTUM_AI.id);
  const [market,setMarket]=useState('R_100');
  const [stake,setStake]=useState('');
@@ -32,7 +32,7 @@ export default function ProAIDemoWorkspace(){
  const [pending,setPending]=useState(false);
  const [status,setStatus]=useState<Status|null>(null);
  const [message,setMessage]=useState('Connect and select a verified Deriv Demo account to begin.');
- const [scanOn,setScanOn]=useState(true);
+ const [scanOn,setScanOn]=useState(false);
  const [snapshot,setSnapshot]=useState<{updated_at:string;payload:Record<string,unknown>}|null>(null);
  const [errorPopup,setErrorPopup]=useState<string|null>(null);
  const notifiedError=useRef('');
@@ -93,9 +93,22 @@ export default function ProAIDemoWorkspace(){
   {errorPopup&&<div className={styles.errorScrim} role="alertdialog" aria-modal="true" aria-labelledby="pro-ai-error-title" aria-describedby="pro-ai-error-detail"><div className={styles.errorPopup}><span>DERIV DEMO · ERROR</span><h3 id="pro-ai-error-title">Trading needs attention</h3><p id="pro-ai-error-detail">{errorPopup}</p><button type="button" autoFocus onClick={()=>setErrorPopup(null)}>Close</button></div></div>}
   <header className={styles.top}><div><small>TRADE SCHEME FX · AI SCANNER</small><h2>{mode==='pro'?'Pro AI':'AI Scanner'}</h2></div><span className={styles.demoTag}>DERIV DEMO · VIRTUAL USD ONLY</span></header>
 
-  {mode==='chooser'&&<div className={styles.choiceGrid}>
-   <button type="button" className={styles.entryChoice} onClick={()=>{setMode('entry');setScanOn(true);}}><span className={styles.artIcon}>⌕</span><strong>Entry Scanner</strong><small>Read the existing AI research and prepare its current contract.</small><span className={styles.choiceAction}>MARKET SCAN · BOT SETUP</span></button>
-   <button type="button" className={styles.proChoice} onClick={()=>{setMode('pro');setScanOn(true);}}><span className={styles.artIcon}>✧</span><strong>Pro AI</strong><small>Set session limits and start the selected current strategy on Deriv Demo.</small><span className={styles.choiceAction}>AUTO TRADE · SESSION LIMITS</span></button>
+  {mode==='chooser'&&<div className={styles.chooserStage}>
+   <div className={styles.marketBackdrop} aria-hidden="true">
+    <div className={styles.marketMesh}/><span className={styles.marketWave}/><span className={styles.marketWaveTwo}/>
+    <div className={styles.marketCandles}>{Array.from({length:22},(_,index)=><i key={index} style={{height:(24+(index*19)%51)+'%',color:index%5===0?'#ff416d':'#20e8a0'}}/>)}</div>
+    <div className={styles.marketFloor}/>
+   </div>
+   <div className={styles.choiceGrid}>
+    <button type="button" className={styles.entryChoice} onClick={()=>{setMode('entry');setScanOn(true);}}>
+     <span className={styles.choiceRadar} data-kind="entry" aria-hidden="true"><i/><i/><b>⌕</b><span className={styles.choiceSweep}/></span>
+     <strong>Entry Scanner</strong><small>Read the existing AI research and prepare its current contract.</small><span className={styles.choiceAction}>MARKET SCAN · BOT SETUP</span>
+    </button>
+    <button type="button" className={styles.proChoice} onClick={()=>{setMode('pro');setScanOn(true);}}>
+     <span className={styles.choiceRadar} data-kind="pro" aria-hidden="true"><i/><i/><b>✧</b><span className={styles.choiceSweep}/></span>
+     <strong>Pro AI</strong><small>Set session limits and start the selected current strategy on Deriv Demo.</small><span className={styles.choiceAction}>AUTO TRADE · SESSION LIMITS</span>
+    </button>
+   </div>
   </div>}
 
   {mode==='entry'&&<section className={styles.entryPanel}>
