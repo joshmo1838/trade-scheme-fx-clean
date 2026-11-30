@@ -456,7 +456,7 @@ async function executeCandidate(row, candidate, signal) {
     const quoteAt = Date.now(); const quote = quoteReply?.proposal;
     if (!isWithinEntryWindow(candidate.tickEpoch, quoteAt)) { await skipCandidate('ENTRY_WINDOW_EXPIRED'); return; }
     const quoteIdentity = { market, currency, contractType: candidate.contract.contract_type,
-      request: proposalRequest, accountId: account.account_id, sessionAccountId: trading.accountId, now: quoteAt,
+      request: proposalRequest, echoReq: quoteReply?.echo_req, accountId: account.account_id, sessionAccountId: trading.accountId, now: quoteAt,
       ...(candidate.contract.multiplier !== undefined ? { multiplier: candidate.contract.multiplier, stopLoss: Number(row.per_trade_stop_loss), takeProfit: Number(row.per_trade_take_profit) } : {}) };
     if (!validBrokerProposal(quote, stake, quoteIdentity)) { await skipCandidate('QUOTE_IDENTITY_OR_PRICE_MISMATCH', { quote_received_at: new Date(quoteAt).toISOString(), ask_price: Number(quote?.ask_price) || null, payout: Number(quote?.payout) || null, proposal_id: quote?.id || null, quote_spot: Number(quote?.spot) || null, quote_date_start: Number(quote?.date_start) || null, quote_spot_time: Number(quote?.spot_time) || null, quote_longcode: typeof quote?.longcode === 'string' ? quote.longcode.slice(0, 500) : null }); return; }
     const askPrice = Number(quote.ask_price), payoutAmount = Number(quote.payout);
