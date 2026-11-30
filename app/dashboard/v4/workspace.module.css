@@ -127,7 +127,7 @@
   .builderFullscreen>.nav{flex:0 0 auto}
   .builderFullscreen>.builderLayout{flex:1 1 auto;height:auto;min-height:0;overflow:hidden}
   .builderFullscreen>.builderLayout>.main{height:100%;min-height:0;overflow:hidden}
-  .builderFullscreen :global(.tsfx-mobile-builder-main){height:100%!important;min-height:0!important}\n  .builderFullscreen :global(.tsfx-mobile-builder-main){grid-template-rows:minmax(0,1fr)!important}
+  .builderFullscreen :global(.tsfx-mobile-builder-main){height:100%!important;min-height:0!important;grid-template-rows:minmax(0,1fr)!important}
 }
 @media(max-width:768px){
   .builderFullscreen{
