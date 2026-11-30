@@ -238,16 +238,16 @@ async function reconcilePendingOrders() {
   const now = Date.now();
   if (busy || now < nextReconcileAt) return;
   nextReconcileAt = now + RECONCILE_INTERVAL_MS;
-  await cancelUnattemptedReservations();
-  const { data: rows, error } = await db.from('quantum_demo_bot_orders')
-    .select('id,account_id,control_version,bot_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,status')
-    .eq('user_id', USER).in('status', ['buy_unknown','open'])
-    .order('created_at', { ascending: true }).limit(2);
-  if (error) throw Error('Uncertain Demo orders cannot be reconciled from the ledger.');
-  if (!rows?.length) { nextReconcileAt = 0; accountCheckRetryAt = 0; return; }
   busy = true;
   let session = null;
   try {
+    await cancelUnattemptedReservations();
+    const { data: rows, error } = await db.from('quantum_demo_bot_orders')
+    .select('id,account_id,control_version,bot_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,status')
+    .eq('user_id', USER).in('status', ['buy_unknown','open'])
+    .order('created_at', { ascending: true }).limit(2);
+    if (error) throw Error('Uncertain Demo orders cannot be reconciled from the ledger.');
+    if (!rows?.length) { nextReconcileAt = 0; accountCheckRetryAt = 0; return; }
     const accountId = rows[0].account_id;
     const currency = rows[0].currency || 'USD';
     if (accountId !== control?.account_id || rows.some(order => order.account_id !== accountId || (order.currency || 'USD') !== currency))
