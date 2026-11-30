@@ -152,6 +152,19 @@ async function recordNoEntry(code) {
   await recordProblem('No entry: ' + code);
   log('No entry', code);
 }
+async function updateCandidateEvent(id, values) {
+  if (!id) return;
+  const { error } = await db.from('quantum_demo_candidate_events')
+    .update({ ...values, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', USER);
+  if (error) throw Error('Candidate decision could not be written to the Demo journal.');
+}
+async function settleCandidateEvent(orderId, final) {
+  const { error } = await db.from('quantum_demo_candidate_events').update({
+    decision: 'TRADED', trade_reason: 'Broker contract purchase was confirmed and reconciled.', skip_reason: null,
+    settlement: final.finalStatus, net_profit: final.profit, settled_at: new Date().toISOString(), updated_at: new Date().toISOString()
+  }).eq('order_id', orderId).eq('user_id', USER);
+  if (error) log('Settled candidate details could not be refreshed', String(error.message || 'journal update failed'));
+}
 async function blocklyRiskStake(row) {
   if (!row.trade_plan || row.trade_plan.contractFamily !== 'OPTIONS') return { allowed: true, stake: Number(row.stake) };
   const { data, error } = await db.from('quantum_demo_bot_orders').select('status,profit').eq('user_id', USER).eq('control_version', row.control_version).in('status', ['won','lost','sold']).order('created_at', { ascending: false }).limit(1000);
@@ -222,6 +235,7 @@ async function settleContract(session, orderId, purchase, contract, stake) {
       const result = await rpc('quantum_demo_settle', { p_user_id: USER, p_order_id: orderId, p_contract_id: final.contractId, p_tx_id: purchase.buyTransactionId, p_status: final.finalStatus, p_buy: final.buyPrice, p_sell: final.sellPrice });
       if (result?.settled !== true) throw Error('Deriv settlement could not be recorded; purchases remain blocked.');
       await recordVerifiedFinalSpots(orderId, final);
+      await settleCandidateEvent(orderId, final);
       recovery = settleRecovery(recovery, { finalStatus: final.finalStatus, profit: final.profit, settledAt: Date.now() });
       log('Deriv Demo contract settled', final.finalStatus + ' · ' + final.contractId);
       return result;
@@ -299,6 +313,7 @@ async function reconcilePendingOrders() {
           buy_price: transaction.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString()
         }).eq('id', order.id).eq('status', 'buy_unknown').select('id').maybeSingle();
         if (opened.error || !opened.data) throw Error('Matched Deriv purchase could not be reconciled into the order ledger.');
+        await db.from('quantum_demo_candidate_events').update({decision:'TRADED',trade_reason:'Broker contract purchase was confirmed and reconciled.',skip_reason:null,updated_at:new Date().toISOString()}).eq('order_id',order.id).eq('user_id',USER);
         const contract = verified[0].reply?.proposal_open_contract;
         const final = verifiedFinalContract(contract, {
           contractId: transaction.contractId, market: order.market_symbol, contractType: order.contract_type,
@@ -315,6 +330,7 @@ async function reconcilePendingOrders() {
           });
           if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger: ' + String(result?.code || 'unknown'));
           await recordVerifiedFinalSpots(order.id, final);
+          await settleCandidateEvent(order.id, final);
           log('Uncertain purchase reconciled and settled', final.finalStatus + ' · ' + final.contractId);
         } else {
           await recordVerifiedEntrySpot(order.id, contract, transaction, {
@@ -348,6 +364,7 @@ async function reconcilePendingOrders() {
         });
         if (result?.settled !== true) throw Error('Recovered contract settlement was rejected by the Demo ledger: ' + String(result?.code || 'unknown'));
         await recordVerifiedFinalSpots(order.id, final);
+        await settleCandidateEvent(order.id, final);
         log('Open Demo contract reconciled and settled', final.finalStatus + ' · ' + final.contractId);
       } else {
         log(contract?.is_sold
@@ -371,15 +388,30 @@ async function reconcilePendingOrders() {
 }
 async function executeCandidate(row, candidate, signal) {
   if (busy || stopped) return; busy = true;
-  let orderId = null; let marked = false; let sentBuy = false;
+  let orderId = null; let marked = false; let sentBuy = false; let candidateEventId = null;
   try {
+    const eventSeed = { user_id: USER, account_id: row.account_id, control_version: row.control_version,
+      bot_id: candidate.botId, market_symbol: row.market_symbol || 'R_100', signal_kind: signal.kind,
+      signal_score: Number.isFinite(Number(signal.historicalPercent)) ? Number(signal.historicalPercent) : null,
+      signal_sample_size: Number.isInteger(Number(signal.sampleSize)) ? Number(signal.sampleSize) : null,
+      tick_epoch: candidate.tickEpoch, requested_contract: candidate.contract,
+      currency: row.currency || 'USD', stake: Number(row.stake), quote_aware_status: 'NOT_YET_VALIDATED', decision: 'PENDING' };
+    const { data: event, error: eventError } = await db.from('quantum_demo_candidate_events')
+      .insert(eventSeed).select('id').single();
+    if (eventError?.code === '23505') { log('Duplicate candidate tick already journaled', String(candidate.tickEpoch)); return; }
+    if (eventError || !event?.id) throw Error('Candidate journal is unavailable; no Demo purchase will be attempted.');
+    candidateEventId = event.id;
+    const skipCandidate = async (reason, extra = {}) => {
+      await updateCandidateEvent(candidateEventId, { decision: 'SKIPPED', skip_reason: String(reason).slice(0, 180), ...extra });
+      await recordNoEntry(reason);
+    };
     const latest = await readControl();
     if (!latest || latest.mode !== 'running' || latest.control_version !== row.control_version || latest.bot_id !== candidate.botId || latest.account_id !== row.account_id || !await acquireLease(row)) throw Error('Run stopped or worker lease changed before quote.');
-      if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
+      if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await skipCandidate('ENTRY_WINDOW_EXPIRED'); return; }
     const currency = row.currency || 'USD';
     const market = row.market_symbol || 'R_100';
     const risk = await blocklyRiskStake(row);
-    if (!risk.allowed) return;
+    if (!risk.allowed) { await skipCandidate(risk.code || 'STAKE_RISK_GUARD'); return; }
     const stake = risk.stake;
     const strategy = STRATEGIES.find(item => item.id === candidate.botId);
     const contractFamily = row.contract_family || 'OPTIONS';
@@ -404,7 +436,7 @@ async function executeCandidate(row, candidate, signal) {
       : pilotResearchMode
         ? { allowed: true, code: null, evidence: null }
         : demoExecutionReadiness(strategy, configuration);
-    if (!readiness.allowed) { await recordNoEntry(readiness.code); return; }
+    if (!readiness.allowed) { await skipCandidate(readiness.code); return; }
     const { token, account } = await readDemoAccount(stake, currency);
     if (account.account_id !== row.account_id) throw Error('Selected Demo account changed while the run was active.');
     if (!trading?.isOpen?.() || trading.accountId !== account.account_id) {
@@ -414,7 +446,7 @@ async function executeCandidate(row, candidate, signal) {
     const availability = await trading.request('contracts_for', { contracts_for: market });
     const originalDuration = Number(candidate.contract.duration ?? 1);
     const contractResolution = resolveContractAvailability(availability?.contracts_for?.available, candidate.contract, row.market_category, { allowMinimumTickDuration: !isExplicitBlocklyPlan });
-    if (contractResolution.reason) { await recordProblem(contractResolution.reason); log('Skipped unsupported contract', contractResolution.reason); return; }
+    if (contractResolution.reason) { await updateCandidateEvent(candidateEventId, { decision: 'SKIPPED', skip_reason: contractResolution.reason }); await recordProblem(contractResolution.reason); log('Skipped unsupported contract', contractResolution.reason); return; }
     candidate = { ...candidate, contract: contractResolution.contract };
     if (Number(candidate.contract.duration) !== originalDuration) log('Using shortest Deriv-supported tick duration', String(candidate.contract.duration) + ' ticks');
     const proposalRequest = { proposal: 1, amount: stake, basis: 'stake', currency, underlying_symbol: market,
@@ -422,10 +454,19 @@ async function executeCandidate(row, candidate, signal) {
         limit_order: { stop_loss: Number(row.per_trade_stop_loss), take_profit: Number(row.per_trade_take_profit) } } : candidate.contract) };
     const quoteReply = await trading.request('proposal', proposalRequest, QUOTE_LIFETIME_MS);
     const quoteAt = Date.now(); const quote = quoteReply?.proposal;
-    if (!isWithinEntryWindow(candidate.tickEpoch, quoteAt)) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
+    if (!isWithinEntryWindow(candidate.tickEpoch, quoteAt)) { await skipCandidate('ENTRY_WINDOW_EXPIRED'); return; }
     const quoteIdentity = { market, currency, contractType: candidate.contract.contract_type,
+      request: proposalRequest, accountId: account.account_id, sessionAccountId: trading.accountId, now: quoteAt,
       ...(candidate.contract.multiplier !== undefined ? { multiplier: candidate.contract.multiplier, stopLoss: Number(row.per_trade_stop_loss), takeProfit: Number(row.per_trade_take_profit) } : {}) };
-    if (!validBrokerProposal(quote, stake, quoteIdentity)) { await recordProblem('Deriv quote failed price or selected contract identity checks.'); return; }
+    if (!validBrokerProposal(quote, stake, quoteIdentity)) { await skipCandidate('QUOTE_IDENTITY_OR_PRICE_MISMATCH', { quote_received_at: new Date(quoteAt).toISOString(), ask_price: Number(quote?.ask_price) || null, payout: Number(quote?.payout) || null, proposal_id: quote?.id || null, quote_spot: Number(quote?.spot) || null, quote_date_start: Number(quote?.date_start) || null, quote_spot_time: Number(quote?.spot_time) || null, quote_longcode: typeof quote?.longcode === 'string' ? quote.longcode.slice(0, 500) : null }); return; }
+    const askPrice = Number(quote.ask_price), payoutAmount = Number(quote.payout);
+    const breakEvenProbability = askPrice / payoutAmount;
+    const quoteAwareStatus = readiness.allowed && readiness.evidence ? 'CALIBRATED' : 'NOT_YET_VALIDATED';
+    await updateCandidateEvent(candidateEventId, { requested_contract: proposalRequest, stake,
+      ask_price: askPrice, payout: payoutAmount, proposal_id: quote.id,
+      quote_spot: Number(quote.spot), quote_date_start: Number(quote.date_start), quote_longcode: quote.longcode,
+      quote_received_at: new Date(quoteAt).toISOString(), quote_spot_time: Number(quote.spot_time) || null,
+      break_even_probability: breakEvenProbability, quote_aware_status: quoteAwareStatus });
     const economics = isExplicitBlocklyPlan
       ? (() => {
         const ask = Number(quote?.ask_price), payout = Number(quote?.payout);
@@ -435,23 +476,24 @@ async function executeCandidate(row, candidate, signal) {
       : pilotResearchMode
         ? demoQuoteObservedRate(signal, quote)
         : demoQuoteExpectedValue(readiness, quote);
-    if (!economics.allowed) { await recordNoEntry(economics.code); return; }
+    if (!economics.allowed) { await skipCandidate(economics.code, { ask_price: askPrice, payout: payoutAmount, proposal_id: quote.id, quote_received_at: new Date(quoteAt).toISOString(), quote_spot_time: Number(quote.spot_time) || null, break_even_probability: breakEvenProbability }); return; }
     const stillCurrent = signalForRun(row, history, STRATEGIES.findIndex(x => x.id === row.bot_id));
-    if (stillCurrent.kind !== signal.kind || (stillCurrent.barrier ?? null) !== (signal.barrier ?? null)) { await recordProblem('Signal changed while the Demo quote was being prepared.'); return; }
+    if (stillCurrent.kind !== signal.kind || (stillCurrent.barrier ?? null) !== (signal.barrier ?? null)) { await skipCandidate('SIGNAL_CHANGED_DURING_QUOTE'); return; }
     const currentControl = await readControl();
     if (!currentControl || currentControl.mode !== 'running' || currentControl.control_version !== row.control_version || !await acquireLease(row)) throw Error('Stop or lease change before reservation.');
     const orderState = await activeOrderState();
     // Count one buy_unknown as a risk slot instead of a hard freeze. The reservation RPC caps active positions at two and counts unresolved stake against the stop-loss exposure.
     const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: isExplicitBlocklyPlan ? (Number(risk.consecutiveLosses || 0) > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(plan.recoveryDigits)) : BLOCKLY_INITIAL_TICKS) : HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, openOrderCount: orderState.open + orderState.buyUnknown, ambiguousOrderCount: orderState.reserved + orderState.foreignActive, previousBuyAt: lastBuyAt, minCooldownMs: BUY_COOLDOWN_MS, requireRecoveryGate: !isExplicitBlocklyPlan });
-    if (!checks.passed) { await recordProblem('Golden Rule / 10X skipped this signal: ' + checks.failed.join(', ')); return; }
-    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return; }
+    if (!checks.passed) { const reason = 'GOLDEN_RULE_10X: ' + checks.failed.join(', '); await updateCandidateEvent(candidateEventId, { decision: 'SKIPPED', skip_reason: reason.slice(0, 180), ask_price: askPrice, payout: payoutAmount, proposal_id: quote.id, quote_received_at: new Date(quoteAt).toISOString(), quote_spot_time: Number(quote.spot_time) || null, break_even_probability: breakEvenProbability }); await recordProblem(reason); return; }
+    if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await skipCandidate('ENTRY_WINDOW_EXPIRED'); return; }
     const { data: created, error } = await db.from('quantum_demo_bot_orders').insert({ request_id: randomUUID(), user_id: USER, account_id: account.account_id, control_version: row.control_version, bot_id: candidate.botId, market_symbol: market, signal_kind: signal.kind, contract_type: candidate.contract.contract_type, contract_family: row.contract_family || 'OPTIONS', multiplier: row.contract_family === 'MULTIPLIER' ? candidate.contract.multiplier : null, barrier: candidate.contract.barrier ?? null, duration: row.contract_family === 'MULTIPLIER' ? null : Number(candidate.contract.duration ?? 1), duration_unit: row.contract_family === 'MULTIPLIER' ? null : String(candidate.contract.duration_unit || 't'), tick_epoch: candidate.tickEpoch, currency, stake, ask_price: Number(quote.ask_price), payout: Number(quote.payout), proposal_id: quote.id, quote_expires_at: new Date(quoteAt + QUOTE_LIFETIME_MS).toISOString(), status: 'quoted' }).select('id').single();
     if (error || !created?.id) throw Error('Could not persist Demo proposal reservation.'); orderId = created.id;
+    await updateCandidateEvent(candidateEventId, { order_id: orderId });
     const reserve = await rpc('quantum_demo_reserve', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
-    if (reserve?.allowed !== true) { orderId = null; await recordProblem('Order reservation refused: ' + String(reserve?.code || 'UNKNOWN')); return; }
+    if (reserve?.allowed !== true) { orderId = null; await skipCandidate('ORDER_RESERVATION_REFUSED: ' + String(reserve?.code || 'UNKNOWN')); return; }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
       await cancelUnattemptedReservation(orderId); orderId = null;
-      await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return;
+      await skipCandidate('ENTRY_WINDOW_EXPIRED'); return;
     }
     const owned = await acquireLease(row); const orderStateAtPurchase = await activeOrderState();
     if (!owned) {
@@ -460,7 +502,7 @@ async function executeCandidate(row, candidate, signal) {
       log('Run lease changed before purchase; unattempted reservation released.');
       return;
     }
-    const proposalVerified = validBrokerProposal(quote, stake, quoteIdentity);
+    const proposalVerified = validBrokerProposal(quote, stake, { ...quoteIdentity, now: Date.now() });
     const accountVerified = isVerifiedDemoAccount(account, account.account_id, stake, currency);
     const quoteFresh = quoteAt + QUOTE_LIFETIME_MS > Date.now();
     const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: true, accountVerified, proposalVerified: proposalVerified && quoteFresh, openOrders: orderStateAtPurchase.open, reservedOrders: orderStateAtPurchase.reserved, buyUnknownOrders: orderStateAtPurchase.buyUnknown, foreignActiveOrders: orderStateAtPurchase.foreignActive });
@@ -478,7 +520,7 @@ async function executeCandidate(row, candidate, signal) {
     }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
       await cancelUnattemptedReservation(orderId); orderId = null;
-      await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return;
+      await skipCandidate('ENTRY_WINDOW_EXPIRED'); return;
     }
     const marker = await rpc('quantum_demo_mark_attempt', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
     if (marker?.allowed !== true) throw Error('Attempt marker refused; no purchase sent.'); marked = true;
@@ -490,12 +532,21 @@ async function executeCandidate(row, candidate, signal) {
     if (!purchase) throw Error('Purchase response uncertain. No retry; reconcile the Demo statement.');
     const { data: opened, error: openError } = await db.from('quantum_demo_bot_orders').update({ status: 'open', contract_id: purchase.contractId, buy_transaction_id: purchase.buyTransactionId, buy_price: purchase.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', orderId).eq('status', 'buy_unknown').select('id').maybeSingle();
     if (openError || !opened) throw Error('Broker purchase confirmed but ledger update failed; no retry.');
+    const tradeReason = isExplicitBlocklyPlan ? 'Passed the existing Blockly execution checks.'
+      : pilotResearchMode ? 'Passed the existing 54% signal gate and retained Demo safety checks.'
+      : 'Passed the calibrated strategy and quote expected-value checks.';
+    await updateCandidateEvent(candidateEventId, { decision: 'TRADED', trade_reason: tradeReason, skip_reason: null });
     const settlement = await settleContract(trading, orderId, purchase, candidate.contract, stake);
     if (settlement.settled && row.trade_plan?.contractFamily === 'OPTIONS') blocklyLossStreak = Number(settlement.profit) < 0 ? blocklyLossStreak + 1 : 0;
     lastBuyAt = Date.now(); lastError = '';
     if (settlement.settled && (Number(settlement.sessionProfit) >= Number(row.session_take_profit) || Number(settlement.sessionProfit) <= -Number(row.session_stop_loss))) log('Session risk limit reached; run stopped.');
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Demo execution error.';
+    if (candidateEventId && !sentBuy) {
+      try { await updateCandidateEvent(candidateEventId, { decision: 'SKIPPED', skip_reason: reason.slice(0, 180) }); } catch {}
+    } else if (candidateEventId && sentBuy) {
+      try { await updateCandidateEvent(candidateEventId, { decision: 'PENDING', skip_reason: 'PURCHASE_RESULT_UNCERTAIN: reconcile broker contract before classifying.' }); } catch {}
+    }
     if (!marked && !sentBuy && /worker lease|lease change/i.test(reason)) {
       closeFeed(); closeTrading(); control = null;
       log('Run lease changed before purchase; this instance stood down.');
