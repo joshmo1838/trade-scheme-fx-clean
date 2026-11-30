@@ -179,7 +179,8 @@
   .builderFullscreen :global(.tsfx-mobile-builder-main){
     height:100%!important;
     min-height:0!important;
-    grid-template-rows:42px minmax(0,1fr)!important;
+    /* Fullscreen embeds omit the internal header; give Blockly the whole frame. */
+    grid-template-rows:minmax(0,1fr)!important;
   }
   .builderFullscreen :global(.tsfx-mobile-fullscreen-header){
     display:grid!important;
