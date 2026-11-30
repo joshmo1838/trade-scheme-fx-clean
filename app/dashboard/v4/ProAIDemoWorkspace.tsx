@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createBrowserClient} from '@supabase/ssr';
 import {STRATEGIES} from '@/lib/quantum/strategies';
 import styles from './pro-ai-demo-workspace.module.css';
@@ -34,13 +34,16 @@ export default function ProAIDemoWorkspace(){
  const [message,setMessage]=useState('Connect and select a verified Deriv Demo account to begin.');
  const [scanOn,setScanOn]=useState(false);
  const [snapshot,setSnapshot]=useState<{updated_at:string;payload:Record<string,unknown>}|null>(null);
+ const [errorPopup,setErrorPopup]=useState<string|null>(null);
+ const notifiedError=useRef('');
+ const showError=(detail:string)=>{const clean=detail.trim();if(clean&&clean!==notifiedError.current){notifiedError.current=clean;setErrorPopup(clean);}};
  const [db]=useState(()=>createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!));
  const strategy=useMemo(()=>STRATEGIES.find(item=>item.id===strategyId)||QUANTUM_AI,[strategyId]);
  const contract=useMemo(()=>contractFor(strategy.model),[strategy.model]);
 
  const refresh=useCallback(async()=>{
-  try{const response=await fetch(API,{credentials:'same-origin',cache:'no-store'});const data:Status=await response.json();setStatus(data);if(!response.ok)setMessage(data.code||'Demo controls are unavailable.');}
-  catch{setStatus(null);setMessage('Could not read the current Demo run.');}
+  try{const response=await fetch(API,{credentials:'same-origin',cache:'no-store'});const data:Status=await response.json();setStatus(data);if(!response.ok){const detail=String(data.message||data.code||'Demo controls are unavailable.');setMessage(detail);showError(detail);}else if(data.run?.lastError){showError(data.run.lastError);}else notifiedError.current='';}
+  catch{setStatus(null);const detail='Could not read the current Demo run. Check your connection and try again.';setMessage(detail);showError(detail);}
  },[]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),3000);return()=>clearInterval(timer);},[refresh]);
 
@@ -70,11 +73,11 @@ export default function ProAIDemoWorkspace(){
     strategySettings:{marketCategory:'synthetic_index',marketSymbol:market,currency:'USD',tradeTypeCategory:contract.category,tradeType:contract.type,contractType:'both',martingaleMultiplier:Number(martingale)},
    })});
    const data=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));
-   if(!response.ok){setMessage('Run rejected: '+String(data.code||'SERVER_ERROR'));return;}
+   if(!response.ok){const detail=String(data.message||data.code||'The Demo trading request was rejected.');setMessage(detail);showError(detail);return;}
    if(action==='start'){setApproved(false);setScanOn(true);setMessage('Run requested. Waiting for the verified worker, existing contract signal, and Demo ledger.');}
    else setMessage('Stop confirmed. Any submitted contract remains under settlement reconciliation.');
    await refresh();
-  }catch{setMessage('Command confirmation failed. Check the Demo ledger before retrying.');}
+  }catch{const detail='Command confirmation failed. Check the Demo ledger before retrying.';setMessage(detail);showError(detail);}
   finally{setPending(false);}
  }
 
@@ -87,6 +90,7 @@ export default function ProAIDemoWorkspace(){
  const scannerLabel=!scanOn?'SCANNER PAUSED':researchFresh?'RESEARCH FEED FRESH':'WAITING FOR RESEARCH';
 
  return <section className={styles.root} aria-label="Trade Scheme FX Pro AI Demo workspace">
+  {errorPopup&&<div className={styles.errorScrim} role="alertdialog" aria-modal="true" aria-labelledby="pro-ai-error-title" aria-describedby="pro-ai-error-detail"><div className={styles.errorPopup}><span>DERIV DEMO · ERROR</span><h3 id="pro-ai-error-title">Trading needs attention</h3><p id="pro-ai-error-detail">{errorPopup}</p><button type="button" autoFocus onClick={()=>setErrorPopup(null)}>Close</button></div></div>}
   <header className={styles.top}><div><small>TRADE SCHEME FX · AI SCANNER</small><h2>{mode==='pro'?'Pro AI':'AI Scanner'}</h2></div><span className={styles.demoTag}>DERIV DEMO · VIRTUAL USD ONLY</span></header>
 
   {mode==='chooser'&&<div className={styles.choiceGrid}>
