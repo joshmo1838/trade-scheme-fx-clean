@@ -133,7 +133,7 @@ export default function ProAIDemoWorkspace(){
      <div className={styles.sectionTitle}><span>02</span><div><small>{scannerLabel}</small><h3>Live AI scan</h3></div><i className={researchFresh?styles.live:styles.wait}/></div>
      <div className={styles.aiOrb} data-mode={sameBot?'trading':'scanning'} role="img" aria-label={sameBot?'Pro AI trading animation':'Pro AI scanning animation'}>
       <i className={styles.radarDots} aria-hidden="true"/><i className={styles.scanBeam} aria-hidden="true"/>
-      <span className={styles.core}>{sameBot?'TRADING':researchFresh?'MONITORING':'SCANNING'}</span>
+      <span className={styles.core}>{sameBot?'TRADING':scanOn?'SCANNING':'PRO AI'}</span>
       <small className={styles.scanCaption}>{sameBot?'DEMO ORDER ACTIVE':'WATCHING MARKET FOR A QUALIFYING ENTRY'}</small>
      </div>
      <p className={styles.orbMarket}>{strategy.name} · {market}</p>
