@@ -259,15 +259,24 @@ async function reconcilePendingOrders() {
     for (const order of rows) {
       let transaction = null;
       if (order.status === 'buy_unknown') {
-        const from = Math.max(0, Math.floor(new Date(order.buy_requested_at).getTime() / 1000) - 5);
-        const statement = await session.request('statement', { statement: 1, action_type: 'buy', date_from: from, date_to: Math.floor(Date.now() / 1000), description: 1, limit: 999 });
+        const requestedAt = Math.floor(new Date(order.buy_requested_at).getTime() / 1000);
+        if (!Number.isSafeInteger(requestedAt) || requestedAt <= 0) throw Error('Uncertain Demo order has no valid purchase request time.');
+        const from = Math.max(0, requestedAt - 5);
+        const through = requestedAt + 60;
+        const statement = await session.request('statement', { statement: 1, action_type: 'buy', date_from: from, date_to: Math.min(Math.floor(Date.now() / 1000), through), description: 1, limit: 999 });
         const candidates = (statement?.statement?.transactions || []).filter(item =>
           item.action_type === 'buy' && Number.isSafeInteger(item.contract_id) && Number.isSafeInteger(item.transaction_id) &&
           Math.abs(Math.abs(Number(item.amount)) - Number(order.stake)) < 0.011 &&
-          Number(item.transaction_time) >= from &&
+          Number(item.transaction_time) >= from && Number(item.transaction_time) <= through &&
           typeof item.shortcode === 'string' && item.shortcode.startsWith(order.contract_type + '_' + order.market_symbol + '_'));
         const verified = [];
         for (const candidate of candidates) {
+          const [usedContract, usedTransaction] = await Promise.all([
+            db.from('quantum_demo_bot_orders').select('id').eq('user_id', USER).eq('contract_id', String(candidate.contract_id)).neq('id', order.id).limit(1),
+            db.from('quantum_demo_bot_orders').select('id').eq('user_id', USER).eq('buy_transaction_id', String(candidate.transaction_id)).neq('id', order.id).limit(1)
+          ]);
+          if (usedContract.error || usedTransaction.error) throw Error('Existing Demo order assignments could not be verified.');
+          if (usedContract.data?.length || usedTransaction.data?.length) continue;
           const reply = await session.request('proposal_open_contract', { proposal_open_contract: 1, contract_id: candidate.contract_id }, 10_000);
           const contract = reply?.proposal_open_contract;
           const buyPrice = Number(contract?.buy_price);
