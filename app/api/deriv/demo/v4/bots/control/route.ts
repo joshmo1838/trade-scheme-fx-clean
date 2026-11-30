@@ -51,6 +51,11 @@ export async function GET(request:NextRequest){
   const version=data?.mode==='stopped'?Number(data.control_version)-1:Number(data?.control_version);
   const orders=data?.bot_id&&data.account_id?await db.from('quantum_demo_bot_orders').select('id,account_id,control_version,bot_id,signal_kind,market_symbol,contract_type,stake,status,profit,ask_price,payout,buy_price,sell_price,entry_spot,exit_spot,currency,duration,duration_unit,buy_requested_at,contract_id,buy_transaction_id,created_at,opened_at,settled_at').eq('user_id',userId).eq('account_id',data.account_id).or(`and(control_version.eq.${version},bot_id.eq.${data.bot_id}),status.in.(reserved,buy_unknown,open)`).order('created_at',{ascending:false}).limit(200):null;
   if(orders?.error){console.error('[quantum-demo-control] order status query failed',{code:orders.error.code||'unknown',message:orders.error.message.slice(0,240)});return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);}
+  const candidateEvents=data?.account_id?await db.from('quantum_demo_candidate_events')
+   .select('id,signal_kind,signal_score,signal_sample_size,market_symbol,requested_contract,currency,stake,ask_price,payout,quote_spot,quote_date_start,quote_longcode,proposal_id,quote_received_at,quote_spot_time,break_even_probability,quote_aware_status,decision,trade_reason,skip_reason,settlement,net_profit,settled_at,created_at')
+   .eq('user_id',userId).eq('account_id',data.account_id).eq('control_version',version)
+   .order('created_at',{ascending:false}).limit(100):null;
+  if(candidateEvents?.error){console.error('[quantum-demo-control] candidate journal query failed',{code:candidateEvents.error.code||'unknown',message:candidateEvents.error.message.slice(0,240)});return denied('QUANTUM_DEMO_CANDIDATE_JOURNAL_UNAVAILABLE',503);}
   let demoCurrency:string|null=null;
   if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'){
    try{const verified=await getDerivDemoContext();if(verified.user.id===userId&&verified.account.account_type==='demo'&&['USD','AUD'].includes(verified.account.currency))demoCurrency=verified.account.currency;}catch{}
@@ -70,6 +75,18 @@ export async function GET(request:NextRequest){
    totalPayout:completed.reduce((sum,x)=>sum+Number(x.payout||0),0),
    netVirtualProfit:completed.reduce((sum,x)=>sum+Number(x.profit||0),0),
    latestContractId:completed.find(x=>x.contract_id)?.contract_id||null,
+   candidateEvents:(candidateEvents?.data||[]).map((x:any)=>({
+    id:String(x.id),signalKind:String(x.signal_kind||''),signalScore:x.signal_score===null?null:Number(x.signal_score),
+    sampleSize:x.signal_sample_size===null?null:Number(x.signal_sample_size),marketSymbol:String(x.market_symbol||''),
+    contract:x.requested_contract||{},currency:String(x.currency||'USD'),stake:x.stake===null?null:Number(x.stake),
+    askPrice:x.ask_price===null?null:Number(x.ask_price),payout:x.payout===null?null:Number(x.payout),
+    quoteSpot:x.quote_spot===null?null:Number(x.quote_spot),quoteDateStart:x.quote_date_start===null?null:Number(x.quote_date_start),quoteLongcode:x.quote_longcode,
+    proposalId:x.proposal_id,quoteReceivedAt:x.quote_received_at,quoteSpotTime:x.quote_spot_time===null?null:Number(x.quote_spot_time),
+    breakEvenProbability:x.break_even_probability===null?null:Number(x.break_even_probability),
+    quoteAwareStatus:String(x.quote_aware_status||'NOT_YET_VALIDATED'),decision:String(x.decision||''),tradeReason:x.trade_reason,
+    skipReason:x.skip_reason,settlement:x.settlement,netProfit:x.net_profit===null?null:Number(x.net_profit),
+    settledAt:x.settled_at,createdAt:x.created_at
+   })),
   };
   const activity=rows.slice(0,100).map(x=>({
    id:String(x.id),signalKind:String(x.signal_kind||''),marketSymbol:String(x.market_symbol||''),
@@ -168,6 +185,7 @@ export async function POST(request:NextRequest){
        if(final.entrySpot!==null)spots.entry_spot=final.entrySpot;
        if(final.exitSpot!==null)spots.exit_spot=final.exitSpot;
        await db.from('quantum_demo_bot_orders').update(spots).eq('id',order.id).in('status',['won','lost','sold']);
+       await db.from('quantum_demo_candidate_events').update({decision:'TRADED',trade_reason:'Broker contract purchase was confirmed and reconciled.',skip_reason:null,settlement:final.finalStatus,net_profit:final.profit,settled_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('order_id',order.id).eq('user_id',userId);
        reconciled++;pending--;continue;
       }
       const {data:latest}=await db.from('quantum_demo_bot_orders').select('status').eq('id',order.id).maybeSingle();
