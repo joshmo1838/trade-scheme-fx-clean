@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { WorkspaceEvidence } from "@/app/components/WorkspaceEvidence";
 import MasterWorkspace from "./v4/workspace";
 import WorkspaceQuickSwitch from "@/app/components/WorkspaceQuickSwitch";
@@ -42,7 +43,7 @@ function accountAmount(account: DerivAccount): string {
 }
 
 /** Account data comes only from authenticated server endpoints, never a fabricated balance. */
-export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: string }) {
+export function DerivBalanceMenu({ connectionStatus, trading = false }: { connectionStatus: string; trading?: boolean }) {
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [opened, setOpened] = useState(false);
@@ -50,9 +51,13 @@ export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: strin
   const [saving, setSaving] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [error, setError] = useState("");
+  const [balancePulse, setBalancePulse] = useState(false);
+  const selectedIdRef = useRef("");
+  const balanceSnapshot = useRef(new Map<string, string>());
+  const pulseTimer = useRef<number | null>(null);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       // The authenticated account endpoint returns both account data and the
@@ -67,19 +72,43 @@ export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: strin
       const rows = Array.isArray(accountsData.accounts)
         ? (accountsData.accounts as DerivAccount[]).filter(account => account.account_type === "demo")
         : [];
-      setAccounts(rows);
       const savedId = String(accountsData.active_account_id || "");
-      setSelectedId(rows.some(account => account.account_id === savedId) ? savedId : "");
+      const nextSelectedId = rows.some(account => account.account_id === savedId) ? savedId : "";
+      const active = rows.find(account => account.account_id === (nextSelectedId || selectedIdRef.current));
+      if (active) {
+        const currentBalance = `${active.currency}:${Number(active.balance)}`;
+        const previousBalance = balanceSnapshot.current.get(active.account_id);
+        if (previousBalance !== undefined && previousBalance !== currentBalance) {
+          setBalancePulse(true);
+          if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current);
+          pulseTimer.current = window.setTimeout(() => setBalancePulse(false), 1100);
+        }
+        balanceSnapshot.current.set(active.account_id, currentBalance);
+      }
+      setAccounts(rows);
+      selectedIdRef.current = nextSelectedId;
+      setSelectedId(nextSelectedId);
     } catch (cause) {
-      setAccounts([]);
-      setSelectedId("");
-      setError(cause instanceof Error ? cause.message : "Could not load Deriv accounts.");
+      if (!silent) {
+        setAccounts([]);
+        selectedIdRef.current = "";
+        setSelectedId("");
+        setError(cause instanceof Error ? cause.message : "Could not load Deriv accounts.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!trading) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh(true);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [refresh, trading]);
+  useEffect(() => () => { if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current); }, []);
 
   async function choose(account: DerivAccount) {
     if (saving || account.status !== "active" || account.account_type !== "demo") return;
@@ -95,6 +124,7 @@ export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: strin
         throw new Error(result.error || "Could not select your Deriv account.");
       }
       setSelectedId(result.active_account_id);
+      selectedIdRef.current = result.active_account_id;
       await refresh();
       setOpened(false);
     } catch (cause) {
@@ -135,7 +165,7 @@ export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: strin
     <div className="senfxBalanceWrap" onKeyDown={event => {
       if (event.key === "Escape") setOpened(false);
     }}>
-      <button type="button" className="senfxBalanceButton" onClick={() => setOpened(previous => !previous)}
+      <button type="button" className={`senfxBalanceButton${balancePulse ? " balancePulse" : ""}`} onClick={() => setOpened(previous => !previous)}
         aria-expanded={opened} aria-label="View your selected Deriv account and balance">
         <span className="senfxBalanceFlag" aria-hidden="true">{selected ? flag : "🧪"}</span>
         <span className="senfxBalanceText">
@@ -186,7 +216,15 @@ export function DerivBalanceMenu({ connectionStatus }: { connectionStatus: strin
 }
 
 export default function TradingWorkspace({derivStatus, derivError}: Props) {
- return <main className="workspaceShell workspaceVideo"><header className="workspaceTopbar"><Link className="workspaceBrand" href="/">TRADE SCHEME <span>FX</span></Link><div className="workspaceTopActions"><WorkspaceQuickSwitch /><DerivBalanceMenu connectionStatus={derivStatus}/><form action="/auth/signout" method="post"><button className="workspaceSignout">Sign out</button></form></div></header><MasterWorkspace /><details style={{margin:"12px",padding:"12px"}}><summary>Market charts, risk and paper bot controls</summary><nav aria-label="Workspace tools" style={{display:"flex",gap:"16px",flexWrap:"wrap",padding:"12px 0"}}><Link href="/charts">Charts</Link><Link href="/risk-center">Risk center</Link><Link href="/bot-center">Bot center</Link><Link href="/bot-controls">Paper bot controls</Link></nav><div className="dashGrid" aria-label="Workspace evidence and safety">
+ const searchParams = useSearchParams();
+ const trading = searchParams.has("senfx_strategy");
+ const [tradeSound, setTradeSound] = useState(true);
+ function toggleTradeSound() {
+   const enabled = !tradeSound;
+   setTradeSound(enabled);
+   window.dispatchEvent(new CustomEvent("tsfx:trade-sound", {detail: {enabled}}));
+ }
+ return <main className="workspaceShell workspaceVideo"><header className={`workspaceTopbar${trading ? " workspaceTopbarTrading" : ""}`}><Link className="workspaceBrand" href="/">TRADE SCHEME <span>FX</span></Link><div className="workspaceTopActions"><WorkspaceQuickSwitch />{trading&&<button type="button" className="workspaceTradeSound" aria-label={tradeSound ? "Turn trade sound off" : "Turn trade sound on"} aria-pressed={tradeSound} onClick={toggleTradeSound}>{tradeSound?"◖♪":"◖×"}</button>}<DerivBalanceMenu connectionStatus={derivStatus} trading={trading}/><form action="/auth/signout" method="post"><button className="workspaceSignout">Sign out</button></form></div></header><MasterWorkspace /><details style={{margin:"12px",padding:"12px"}}><summary>Market charts, risk and paper bot controls</summary><nav aria-label="Workspace tools" style={{display:"flex",gap:"16px",flexWrap:"wrap",padding:"12px 0"}}><Link href="/charts">Charts</Link><Link href="/risk-center">Risk center</Link><Link href="/bot-center">Bot center</Link><Link href="/bot-controls">Paper bot controls</Link></nav><div className="dashGrid" aria-label="Workspace evidence and safety">
             <WorkspaceEvidence
               label="Deriv account connection"
               state={derivError ? "unavailable" : derivStatus === "Connected" ? "verified" : "unavailable"}

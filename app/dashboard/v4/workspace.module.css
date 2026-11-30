@@ -131,9 +131,9 @@
 }
 @media(max-width:768px){
   .builderFullscreen{
-    --tsfx-mobile-builder-header-height:54px;
+    --tsfx-mobile-builder-header-height:42px;
     position:fixed;
-    inset:0;
+    inset:48px 0 0;
     z-index:1200;
     display:flex;
     flex-direction:column;
@@ -141,13 +141,27 @@
     height:100dvh;
     min-height:0;
     margin:0;
-    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    padding:0 0 env(safe-area-inset-bottom);
     border:0;
     border-radius:0;
     overflow:hidden;
     overscroll-behavior:contain;
   }
-  .builderFullscreen>.nav{display:none}
+  .builderFullscreen>.nav{
+    display:flex;
+    flex:0 0 auto;
+    gap:4px;
+    max-height:38px;
+    padding:3px 6px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    scrollbar-width:none;
+    border-bottom:1px solid #1b3653;
+    position:relative;
+    z-index:2;
+  }
+  .builderFullscreen>.nav::-webkit-scrollbar{display:none}
+  .builderFullscreen>.nav button{flex:0 0 auto;padding:5px 9px;font-size:10px;border-radius:7px}
   .builderFullscreen>.builderLayout{
     display:block;
     flex:1 1 auto;
@@ -165,12 +179,13 @@
   .builderFullscreen :global(.tsfx-mobile-builder-main){
     height:100%!important;
     min-height:0!important;
+    grid-template-rows:42px minmax(0,1fr)!important;
   }
   .builderFullscreen :global(.tsfx-mobile-fullscreen-header){
     display:grid!important;
     grid-template-columns:38px minmax(0,1fr) auto;
-    grid-template-rows:28px 18px;
-    gap:0 8px;
+    grid-template-rows:24px 14px;
+    gap:0 6px;
     align-items:center;
     padding:3px 8px 2px;
     border-bottom:1px solid #263b54;
@@ -179,9 +194,9 @@
   .builderFullscreen :global(.tsfx-mobile-fullscreen-header) [data-builder-back]{
     grid-column:1;
     grid-row:1;
-    min-width:36px;
-    min-height:32px;
-    padding:4px;
+    min-width:32px;
+    min-height:26px;
+    padding:3px;
     border:1px solid #38506c;
     border-radius:8px;
     background:#13233c;
@@ -201,8 +216,8 @@
   .builderFullscreen :global(.tsfx-mobile-fullscreen-header) [data-builder-stop]{
     grid-column:3;
     grid-row:1;
-    min-height:32px;
-    padding:5px 9px;
+    min-height:26px;
+    padding:4px 8px;
     border:1px solid #fb7185;
     border-radius:8px;
     background:#7f1d1d;
@@ -225,5 +240,5 @@
 /* Keep the account/balance header visible while the phone Blockly workspace fills the remaining screen. */
 .workspaceVideo .workspaceTopbar{position:sticky;top:0;z-index:1301}
 @media(max-width:768px){
-  .builderFullscreen{top:54px;bottom:0;height:auto;padding:0 0 env(safe-area-inset-bottom)}
+  .builderFullscreen{top:46px;bottom:0;height:auto;padding:0 0 env(safe-area-inset-bottom)}
 }

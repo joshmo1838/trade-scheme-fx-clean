@@ -820,7 +820,7 @@
 .workspaceVideo{min-height:0}
 .workspaceVideo .workspaceLayout{min-height:0;display:block}
 .workspaceVideo .workspaceMain{padding:0;width:100%;max-width:none;min-height:0}
-.workspaceVideo .workspaceTopbar{position:relative;z-index:65;height:54px;gap:12px}
+.workspaceVideo .workspaceTopbar{position:relative;z-index:1301;height:54px;gap:12px}
 .workspaceVideo .workspaceTopActions{gap:12px}
 .workspaceVideo .videoTopNav{position:relative;top:auto;z-index:62;overflow:visible;justify-content:center;min-height:43px}
 .workspaceVideo .videoTopNavItem{flex:0 0 auto;padding:9px clamp(7px,.95vw,14px);font-size:clamp(9px,.74vw,11px)}
@@ -892,7 +892,24 @@
 }
 
 
-/* SENFX Quick Switch: accessible, navigational command palette (no trades). */
+@media(max-width:768px){
+ .workspaceVideo .workspaceTopbar{height:48px;min-height:48px;z-index:1301}
+ .workspaceVideo .workspaceTopbarTrading{height:46px;min-height:46px}
+ .builderFullscreen{top:46px}
+}
+.workspaceVideo .workspaceTopbarTrading{height:46px;min-height:46px;padding:0 10px;z-index:1301}
+.workspaceVideo .workspaceTopbarTrading .workspaceTopActions{gap:7px}
+.workspaceVideo .workspaceTopbarTrading .workspaceBrand{font-size:11px;line-height:1.05}
+.workspaceTopbarTrading .workspaceQuickSwitchTrigger{width:34px;height:34px;padding:0;justify-content:center;font-size:0}
+.workspaceTopbarTrading .workspaceQuickSwitchTrigger>span{font-size:19px}
+.workspaceTopbarTrading .workspaceQuickSwitchTrigger kbd{display:none}
+.workspaceTradeSound{width:32px;height:32px;padding:0!important;display:grid;place-items:center;border:1px solid #315979!important;border-radius:8px;background:#0c2943!important;color:#a8edff;font-size:15px;cursor:pointer}
+.workspaceTradeSound[aria-pressed="true"]{border-color:#36cce0!important;box-shadow:0 0 12px #22d3ee40}
+.senfxBalanceButton.balancePulse{animation:balanceArrival 1.05s ease-out;border-color:#5eead4;box-shadow:0 0 18px #22d3ee65, inset 0 0 12px #22d3ee25}
+@keyframes balanceArrival{0%{transform:scale(1);filter:brightness(1)}30%{transform:scale(1.035);filter:brightness(1.35)}100%{transform:scale(1);filter:brightness(1)}}
+@media(prefers-reduced-motion:reduce){.senfxBalanceButton.balancePulse{animation:none}}
+
+/* SENFX Quick Switch: accessible, navigational command palette (no trades).
 .workspaceQuickSwitchTrigger {
   display: inline-flex; align-items: center; gap: 8px;
   color: #ecf6ff; background: #102b46; border: 1px solid #315a78;
