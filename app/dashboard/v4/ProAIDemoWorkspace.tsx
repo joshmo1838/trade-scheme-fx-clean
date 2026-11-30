@@ -21,7 +21,7 @@ const time=(value:string|null)=>value?new Date(value).toLocaleTimeString(): '—
 const duration=(value:number|null)=>value===null?'—':value<1000?`${value} ms`:`${(value/1000).toFixed(1)} s`;
 
 export default function ProAIDemoWorkspace(){
- const [mode,setMode]=useState<'chooser'|'entry'|'pro'>('chooser');
+ const [mode,setMode]=useState<'chooser'|'entry'|'pro'>('entry');
  const [strategyId,setStrategyId]=useState(QUANTUM_AI.id);
  const [market,setMarket]=useState('R_100');
  const [stake,setStake]=useState('');
@@ -32,7 +32,7 @@ export default function ProAIDemoWorkspace(){
  const [pending,setPending]=useState(false);
  const [status,setStatus]=useState<Status|null>(null);
  const [message,setMessage]=useState('Connect and select a verified Deriv Demo account to begin.');
- const [scanOn,setScanOn]=useState(false);
+ const [scanOn,setScanOn]=useState(true);
  const [snapshot,setSnapshot]=useState<{updated_at:string;payload:Record<string,unknown>}|null>(null);
  const [errorPopup,setErrorPopup]=useState<string|null>(null);
  const notifiedError=useRef('');
@@ -100,7 +100,7 @@ export default function ProAIDemoWorkspace(){
 
   {mode==='entry'&&<section className={styles.entryPanel}>
    <div className={styles.actions}><button type="button" className={styles.back} onClick={()=>setMode('chooser')}>‹ Back to scanner options</button><span className={researchFresh?styles.freshTag:styles.waitTag}>{scannerLabel}</span></div>
-   <div className={styles.entryContent}><div className={styles.entryArt}><span>⌕</span><strong>ENTRY SCANNER</strong><small>{strategy.name} · {market}</small></div>
+   <div className={styles.entryContent}><div className={styles.entryArt} data-scanning={scanOn} role="img" aria-label={scanOn?"Live market scanning animation":"Market scanner paused"}><span className={styles.entryRadar} aria-hidden="true"><i/><i/><i/><b>AI</b></span><span className={styles.entrySweep} aria-hidden="true"/><strong>{scanOn?"SCANNING LIVE MARKETS":"SCANNER PAUSED"}</strong><small>{strategy.name} · {market}</small></div>
     <div className={styles.entryData}><label className={styles.field}>AI strategy<select value={strategyId} onChange={event=>setStrategyId(event.target.value)}>{STRATEGIES.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
      <label className={styles.field}>Market<select value={market} onChange={event=>setMarket(event.target.value)}>{MARKETS.map(item=><option key={item} value={item}>Volatility {item.slice(2)} Index</option>)}</select></label>
      <div className={styles.signalCard}><small>EXISTING CONTRACT · READ ONLY</small><strong>{contract.label} · 1 tick · USD</strong><span>{signal?String(signal.decision||'Research ready'):'Waiting for the shared research snapshot.'}</span><p>{signal?String(signal.reason||'Read-only market research.'):scanOn?'Research feed refreshes every 30 seconds.':'Start the scanner to read the shared feed.'}</p></div>
