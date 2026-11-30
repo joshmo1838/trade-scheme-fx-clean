@@ -27,3 +27,20 @@
 @keyframes satelliteSpin{from{transform:rotate(0deg) translateX(var(--orbit-radius,78px)) rotate(0deg)}to{transform:rotate(360deg) translateX(var(--orbit-radius,78px)) rotate(-360deg)}}
 @keyframes tradingPulse{50%{filter:brightness(1.22);box-shadow:inset 0 0 38px #25e7a177,0 0 52px #21ffb466}}
 @media(prefers-reduced-motion:reduce){.aiOrb,.aiOrb:before,.aiOrb:after,.aiOrb .core,.aiOrb .satellite,.aiOrb .satelliteAlt{animation:none!important}}
+
+.millionCard{position:relative;display:grid;gap:8px;padding:12px;margin:20px 0 14px;border:1px solid #304a69;border-radius:10px;background:linear-gradient(145deg,#081726,#0b2030);box-shadow:0 0 24px #13d7de16}
+.millionHeading{display:flex;justify-content:space-between;gap:8px;align-items:center;color:#8ff5ff;font-size:9px;letter-spacing:.1em}
+.millionHeading span{color:#ffe3a0;font-weight:800;font-size:8px}
+.millionTrack{height:7px;overflow:hidden;border-radius:99px;background:#182b40;box-shadow:inset 0 1px 4px #0008}
+.millionTrack i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4e57e8,#16d3e1,#65ffca);box-shadow:0 0 14px #24e7df;transition:width .45s ease}
+.millionCard>p{margin:0;color:#a9c1d6;font-size:9px}
+.bestCandidate{display:grid;gap:5px;padding:10px;border:1px solid #947334;border-radius:8px;background:linear-gradient(135deg,#171c25,#1b1c19)}
+.bestCandidate small{font-size:8px;letter-spacing:.08em;color:#ffdc83;font-weight:800}
+.bestCandidate strong{font-size:13px;color:#f9f2de}
+.bestCandidate span{font-size:9px;color:#b7c9d5}
+.millionNote{display:block;color:#91a6bd;font-size:8px;line-height:1.5}
+@media(prefers-reduced-motion:reduce){.millionTrack i{transition:none}}
+.evStatus{display:grid;gap:4px;padding:9px;border:1px solid #694458;border-radius:8px;background:#241723;color:#ffd8e7}
+.evStatus strong{font-size:8px;letter-spacing:.08em}
+.evStatus span{font-size:8px;line-height:1.45;color:#d5b8c5}
+.evRunStatus{margin:5px 0 8px;padding:8px;border-left:2px solid #ff9cbb;background:#241723;color:#f1c9d5;font-size:8px;line-height:1.45}

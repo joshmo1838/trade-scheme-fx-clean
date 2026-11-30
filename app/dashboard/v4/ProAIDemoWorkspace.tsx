@@ -57,7 +57,6 @@ export default function ProAIDemoWorkspace(){
  const sameBot=running&&run?.botId===strategyId;
  const controlsReady=status?.ok===true&&status.controlsEnabled===true;
  const valid=money(stake)&&money(stopLoss)&&money(takeProfit)&&Number(stake)<=Number(stopLoss)&&Number.isFinite(Number(martingale))&&Number(martingale)>=1&&Number(martingale)<=10&&Math.round(Number(martingale)*100)===Number(martingale)*100;
- const canStart=controlsReady&&!running&&!pending&&valid&&approved&&Number(run?.restartCooldownSeconds||0)===0;
  const canStop=controlsReady&&!!running&&!pending;
 
  async function command(action:'start'|'stop'){
@@ -82,6 +81,16 @@ export default function ProAIDemoWorkspace(){
  const observedAt=snapshot?.updated_at||null;
  const snapshotAge=age(observedAt);
  const researchFresh=snapshotAge!==null&&snapshotAge<90000&&snapshot?.payload?.feedFresh===true&&snapshot?.payload?.workerStopped!==true;
+ const deepScan=snapshot?.payload?.deepScan&&typeof snapshot.payload.deepScan==='object'?snapshot.payload.deepScan as Record<string,unknown>:null;
+ const millionTicks=deepScan?.millionTicks&&typeof deepScan.millionTicks==='object'?deepScan.millionTicks as Record<string,unknown>:null;
+ const millionRanking=Array.isArray(millionTicks?.ranking)?millionTicks.ranking as Array<Record<string,unknown>>:[];
+ const bestHistorical=millionRanking[0]||null;
+ const bestValidatedEVCandidate=millionTicks?.bestValidatedEVCandidate&&typeof millionTicks.bestValidatedEVCandidate==='object'?millionTicks.bestValidatedEVCandidate as Record<string,unknown>:null;
+ const bestEVStrategyId=typeof bestValidatedEVCandidate?.strategyId==='string'?bestValidatedEVCandidate.strategyId:null;
+ const millionSample=Math.max(0,Math.min(1_000_000,Number(millionTicks?.sampleSize)||0));
+ const millionReady=millionTicks?.complete===true&&bestHistorical!==null&&researchFresh;
+ const millionProgress=Math.round(millionSample/10_000)/100;
+ const canStart=controlsReady&&!running&&!pending&&valid&&approved&&millionReady&&bestEVStrategyId!==null&&strategyId===bestEVStrategyId&&Number(run?.restartCooldownSeconds||0)===0;
  const researchRows=Array.isArray(snapshot?.payload?.bots)?snapshot?.payload?.bots as Array<Record<string,unknown>>:[];
  const signal=researchRows.find(row=>row.bot===strategy.name);
  const scannerLabel=!scanOn?'SCANNER PAUSED':researchFresh?'RESEARCH FEED FRESH':'WAITING FOR RESEARCH';
@@ -121,6 +130,7 @@ export default function ProAIDemoWorkspace(){
      <div className={styles.contract}><small>EXISTING STRATEGY CONTRACT · SERVER VALIDATED</small><strong>{contract.label} · 1 tick · {market} · USD</strong><span>Contract type follows the selected strategy’s current mapping.</span></div>
      <label className={styles.consent}><input type="checkbox" checked={approved} disabled={running||pending} onChange={event=>setApproved(event.target.checked)}/><span>I authorize virtual-funds Demo orders using these settings. Real-money execution is disabled.</span></label>
      <button type="button" className={styles.start} disabled={!canStart} onClick={()=>void command('start')}>{pending?'SENDING…':'SCAN & START'}</button>
+     {!bestValidatedEVCandidate&&<p className={styles.evRunStatus}>{millionReady?'No strategy has validated expected value for this exact contract and Demo quote. Pro AI will not auto-buy from the historical ranking.':`Waiting for the selected market’s 1M-tick scan (${millionSample.toLocaleString()} / 1,000,000).`}</p>}
      <button type="button" className={styles.stop} disabled={!canStop} onClick={()=>void command('stop')}>STOP PRO AI</button>
      <p className={styles.helper}>The server applies the existing AI gate, verifies the contract with Deriv, and observes the session stop loss and take profit. The displayed research rate is historical and does not predict a win.</p>
     </section>
@@ -129,7 +139,15 @@ export default function ProAIDemoWorkspace(){
      <div className={styles.sectionTitle}><span>02</span><div><small>{scannerLabel}</small><h3>Live AI scan</h3></div><i className={researchFresh?styles.live:styles.wait}/></div>
      <div className={styles.aiOrb} data-mode={sameBot?'trading':'scanning'} role="img" aria-label={sameBot?'Pro AI trading animation':'Pro AI scanning animation'}>
       <i className={styles.satellite}/><i className={styles.satelliteAlt}/>
-      <span className={styles.core}>AI</span><strong>{sameBot?'TRADING':researchFresh?'MONITORING':'SCANNING'}</strong><small>{strategy.name} · {market}</small>
+      <span className={styles.core}>AI</span><strong>{sameBot?'TRADING':millionReady?'MONITORING':`SCANNING ${millionProgress}%`}</strong><small>{strategy.name} · {market}</small>
+     </div>
+     <div className={styles.millionCard}>
+      <div className={styles.millionHeading}><strong>LAST 1M TICKS</strong><span>{millionTicks?.complete===true?'SCAN COMPLETE':'COLLECTING'}</span></div>
+      <div className={styles.millionTrack} role="progressbar" aria-label="One million tick scan progress" aria-valuenow={millionProgress} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${millionProgress}%`}}/></div>
+      <p>{millionSample.toLocaleString()} / 1,000,000 distinct ticks · {market}</p>
+      {bestHistorical&&<div className={styles.bestCandidate}><small>TOP HISTORICAL HIT-RATE · RESEARCH ONLY</small><strong>{String(bestHistorical.strategy||'—')}</strong><span>{(Number(bestHistorical.historicalHitRate)*100).toFixed(2)}% observed · {Number(bestHistorical.scored||0).toLocaleString()} scored observations</span></div>}
+      <div className={styles.evStatus}><strong>BEST BY VALIDATED EXPECTED VALUE</strong><span>{Number(millionTicks?.validatedStrategyCount||0)} validated strategies available · no historical-only candidate can trigger a buy.</span></div>
+      <small className={styles.millionNote}>A 1M-tick hit rate is research, not a calibrated win probability. Best-EV execution requires same-contract forward Demo validation, a fresh live quote, and the unchanged server-side gate.</small>
      </div>
      <p className={styles.scanState}>{signal?String(signal.decision||'Research ready'):'Waiting for the shared research snapshot.'}</p>
      <p className={styles.scanDetail}>{signal?String(signal.reason||'Read-only market research.'):scanOn?'Refreshing the research feed every 30 seconds.':'Start the scanner to read the shared feed.'}</p>
