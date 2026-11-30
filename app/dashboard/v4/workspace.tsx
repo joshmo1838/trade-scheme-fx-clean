@@ -67,7 +67,6 @@ export default function MasterWorkspace(){
   const strategyId=searchParams.get('senfx_strategy');
   const selectedStrategy=STRATEGIES.find(item=>item.id===strategyId)||null;
   const [tab,setTab]=useState<WorkspaceModule>('Dashboard');
-  const [orb,setOrb]=useState(false);
   useEffect(()=>{
     if(strategyId){setTab('Bot Builder');return;}
     if(searchParams.get('tool')==='builder'){
@@ -133,7 +132,6 @@ export default function MasterWorkspace(){
         <p className={styles.sideSafety}>Real-money execution is disabled. Demo orders require explicit authorization and server checks.</p>
       </aside>}
     </div>
-    {orb&&<div className={styles.assistant}><h3>AI Market Scanner</h3><p>Research and public-market indicators.</p><Link href="/ai-scanner">Open market analysis ↗</Link><button onClick={()=>setOrb(false)}>Close</button></div>}
-    <button className={styles.orb} aria-label="Open AI scanner" aria-expanded={orb} onClick={()=>setOrb(value=>!value)}><span className={styles.aiOrbit}/><span className={styles.aiOrbit}/><span className={styles.aiCenter}>✦<small>AI</small></span></button>
+    <button className={styles.orb} aria-label="Open the new AI Market Scanner" onClick={()=>{router.replace('/dashboard');setTab('Auto AI');}}><span className={styles.aiOrbit}/><span className={styles.aiOrbit}/><span className={styles.aiCenter}>✦<small>AI</small></span></button>
   </div>;
 }
