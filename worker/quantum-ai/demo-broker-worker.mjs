@@ -132,6 +132,18 @@ async function cancelUnattemptedReservation(orderId) {
     .eq('id', orderId).eq('status', 'reserved').is('buy_requested_at', null).select('id').maybeSingle();
   if (error || !data?.id) throw Error('Expired entry reservation could not be safely released.');
 }
+async function cancelUnattemptedReservations() {
+  const { data: rows, error } = await db.from('quantum_demo_bot_orders')
+    .select('id')
+    .eq('user_id', USER)
+    .eq('status', 'reserved')
+    .is('buy_requested_at', null)
+    .limit(20);
+  if (error) throw Error('Unattempted Demo reservations could not be checked safely.');
+  for (const row of rows || []) await cancelUnattemptedReservation(row.id);
+  if (rows?.length) log('Released unattempted Demo reservations', String(rows.length));
+  return rows?.length || 0;
+}
 async function recordProblem(reason) { lastError = reason; await db.from('quantum_demo_bot_control').update({ last_error: reason.slice(0,180), updated_at: new Date().toISOString() }).eq('user_id', USER); }
 async function recordNoEntry(code) {
   const now = Date.now();
@@ -226,6 +238,7 @@ async function reconcilePendingOrders() {
   const now = Date.now();
   if (busy || now < nextReconcileAt) return;
   nextReconcileAt = now + RECONCILE_INTERVAL_MS;
+  await cancelUnattemptedReservations();
   const { data: rows, error } = await db.from('quantum_demo_bot_orders')
     .select('id,account_id,control_version,bot_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,status')
     .eq('user_id', USER).in('status', ['buy_unknown','open'])
@@ -459,7 +472,12 @@ async function executeCandidate(row, candidate, signal) {
       log('Run lease changed before purchase; this instance stood down.');
       return;
     }
-    if (orderId && !marked) await db.from('quantum_demo_bot_orders').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', orderId).eq('status', 'quoted');
+    if (orderId && !marked) {
+      const { error: releaseError } = await db.from('quantum_demo_bot_orders')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+        .eq('id', orderId).in('status', ['quoted', 'reserved']).is('buy_requested_at', null);
+      if (releaseError) log('Unattempted reservation remains for safe reconciliation', orderId);
+    }
     await stopRun(marked || sentBuy ? 'Purchase outcome uncertain; reconcile Deriv contract before restarting.' : reason);
   } finally { busy = false; }
 }
