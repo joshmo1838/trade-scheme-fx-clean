@@ -82,11 +82,11 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
    const response=await fetch(controlApi,{credentials:'same-origin',cache:'no-store'});
    const data:RunState=await response.json();
    setStatus(data);
-   const executionError=data.run?.botId===strategy?.id?data.run.lastError:null;
+   const executionError=data.run?.botId===strategy?.id?data.run?.lastError:null;
    if(executionError){
     if(lastErrorSeen.current!==executionError){lastErrorSeen.current=executionError;if(embedded){setFeedback(executionError);setFeedbackError(true);}}
    }else lastErrorSeen.current=null;
-   const confirmedTrades=(data.run?.botId===strategy?.id?data.run.activity||[]:[])
+   const confirmedTrades=(data.run?.botId===strategy?.id?data.run?.activity||[]:[])
     .filter(order=>!!(order.openedAt||order.buyTransactionId)).map(order=>order.id);
    if(executedTradesSeen.current===null)executedTradesSeen.current=new Set(confirmedTrades);
    else for(const orderId of confirmedTrades){
