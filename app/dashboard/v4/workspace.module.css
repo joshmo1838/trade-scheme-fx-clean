@@ -121,6 +121,14 @@
 
 /* Mobile bot mode gives Blockly the usable viewport while preserving the bot's connected workspace. */
 .builderFullscreen :global(.tsfx-mobile-fullscreen-header){display:none!important}
+@media(min-width:769px){
+  /* Give the embedded Blockly iframe a definite height on desktop. */
+  .builderFullscreen{display:flex;flex-direction:column;height:calc(100dvh - 90px);min-height:0;overflow:hidden}
+  .builderFullscreen>.nav{flex:0 0 auto}
+  .builderFullscreen>.builderLayout{flex:1 1 auto;height:auto;min-height:0;overflow:hidden}
+  .builderFullscreen>.builderLayout>.main{height:100%;min-height:0;overflow:hidden}
+  .builderFullscreen :global(.tsfx-mobile-builder-main){height:100%!important;min-height:0!important}
+}
 @media(max-width:768px){
   .builderFullscreen{
     --tsfx-mobile-builder-header-height:54px;
