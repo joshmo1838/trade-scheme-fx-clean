@@ -445,8 +445,28 @@ async function executeCandidate(row, candidate, signal) {
       await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return;
     }
     const owned = await acquireLease(row); const orderStateAtPurchase = await activeOrderState();
-    const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: owned, accountVerified: isVerifiedDemoAccount(account, account.account_id, stake, currency), proposalVerified: validBrokerProposal(quote, stake, quoteIdentity) && quoteAt + QUOTE_LIFETIME_MS > Date.now(), openOrders: orderStateAtPurchase.open, reservedOrders: orderStateAtPurchase.reserved, buyUnknownOrders: orderStateAtPurchase.buyUnknown, foreignActiveOrders: orderStateAtPurchase.foreignActive });
-    if (!allowed || Date.now() - quoteAt > QUOTE_LIFETIME_MS) throw Error('Final Demo purchase gate failed or quote expired.');
+    if (!owned) {
+      await cancelUnattemptedReservation(orderId); orderId = null;
+      closeFeed(); closeTrading(); control = null;
+      log('Run lease changed before purchase; unattempted reservation released.');
+      return;
+    }
+    const proposalVerified = validBrokerProposal(quote, stake, quoteIdentity);
+    const accountVerified = isVerifiedDemoAccount(account, account.account_id, stake, currency);
+    const quoteFresh = quoteAt + QUOTE_LIFETIME_MS > Date.now();
+    const allowed = safeToPurchase({ operatorAllowed: true, globalBuyFlag: process.env.DERIV_DEMO_BROKER_BUY_ENABLED === 'true', workerAuthorized: process.env.SENFX_QUANTUM_DEMO_BROKER_EXECUTION_ENABLED === 'true', runVersion: row.control_version, controlVersion: currentControl.control_version, leaseValid: true, accountVerified, proposalVerified: proposalVerified && quoteFresh, openOrders: orderStateAtPurchase.open, reservedOrders: orderStateAtPurchase.reserved, buyUnknownOrders: orderStateAtPurchase.buyUnknown, foreignActiveOrders: orderStateAtPurchase.foreignActive });
+    if (!allowed || !quoteFresh) {
+      const failed = [];
+      if (row.control_version !== currentControl.control_version) failed.push('control version changed');
+      if (!accountVerified) failed.push('Demo account verification');
+      if (!proposalVerified) failed.push('quote identity or price');
+      if (!quoteFresh) failed.push('quote expired');
+      if (orderStateAtPurchase.open + orderStateAtPurchase.buyUnknown >= 2) failed.push('active order limit');
+      if (orderStateAtPurchase.reserved !== 1) failed.push('reservation count');
+      if (orderStateAtPurchase.foreignActive !== 0) failed.push('other Demo order');
+      log('Final Demo purchase gate rejected', failed.join(', ') || 'authorization check');
+      throw Error('Final Demo purchase gate failed or quote expired.');
+    }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
       await cancelUnattemptedReservation(orderId); orderId = null;
       await recordNoEntry('ENTRY_WINDOW_EXPIRED'); return;
