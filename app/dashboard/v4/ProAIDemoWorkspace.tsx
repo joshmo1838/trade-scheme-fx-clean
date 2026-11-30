@@ -128,9 +128,11 @@ export default function ProAIDemoWorkspace(){
     <section className={styles.scanner}>
      <div className={styles.sectionTitle}><span>02</span><div><small>{scannerLabel}</small><h3>Live AI scan</h3></div><i className={researchFresh?styles.live:styles.wait}/></div>
      <div className={styles.aiOrb} data-mode={sameBot?'trading':'scanning'} role="img" aria-label={sameBot?'Pro AI trading animation':'Pro AI scanning animation'}>
-      <i className={styles.satellite}/><i className={styles.satelliteAlt}/>
-      <span className={styles.core}>AI</span><strong>{sameBot?'TRADING':researchFresh?'MONITORING':'SCANNING'}</strong><small>{strategy.name} · {market}</small>
+      <i className={styles.radarDots} aria-hidden="true"/><i className={styles.scanBeam} aria-hidden="true"/>
+      <span className={styles.core}>{sameBot?'TRADING':researchFresh?'MONITORING':'SCANNING'}</span>
+      <small className={styles.scanCaption}>{sameBot?'DEMO ORDER ACTIVE':'WATCHING MARKET FOR A QUALIFYING ENTRY'}</small>
      </div>
+     <p className={styles.orbMarket}>{strategy.name} · {market}</p>
      <p className={styles.scanState}>{signal?String(signal.decision||'Research ready'):'Waiting for the shared research snapshot.'}</p>
      <p className={styles.scanDetail}>{signal?String(signal.reason||'Read-only market research.'):scanOn?'Refreshing the research feed every 30 seconds.':'Start the scanner to read the shared feed.'}</p>
      <div className={styles.runState} role="status" aria-live="polite"><b>{sameBot?(run?.workerConnected?'DEMO WORKER VERIFIED':'RUN REQUESTED'):running?'ANOTHER BOT IS ACTIVE':controlsReady?'DEMO CONTROLS READY':'DEMO ACCESS CHECK'}</b><span>{sameBot?'Waiting for the existing contract signal and server-side eligibility check.':running?'Stop the active bot before selecting another.':status?.ok!==true?'Connect and select a verified Deriv Demo account.':status?.controlsEnabled!==true?'Demo execution is not enabled for this workspace.':message}</span></div>
