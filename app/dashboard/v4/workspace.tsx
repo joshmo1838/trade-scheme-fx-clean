@@ -132,6 +132,6 @@ export default function MasterWorkspace(){
         <p className={styles.sideSafety}>Real-money execution is disabled. Demo orders require explicit authorization and server checks.</p>
       </aside>}
     </div>
-    <button className={styles.orb} aria-label="Open the new AI Market Scanner" onClick={()=>{router.replace('/dashboard');setTab('Auto AI');}}><span className={styles.aiOrbit}/><span className={styles.aiOrbit}/><span className={styles.aiCenter}>✦<small>AI</small></span></button>
+    <button className={styles.orb} aria-label="Open live AI market scanner" onClick={()=>{router.replace('/dashboard');setTab('Auto AI');}}><span className={styles.aiOrbit}/><span className={styles.aiOrbit}/><span className={styles.aiSweep}/><span className={styles.aiCenter}>✦<small>AI</small></span></button>
   </div>;
 }
