@@ -265,6 +265,32 @@ const safetyShim = `<script>
   window.addEventListener("resize", updateMobileViewport, { passive: true });
   window.visualViewport?.addEventListener("resize", updateMobileViewport, { passive: true });
   window.visualViewport?.addEventListener("scroll", updateMobileViewport, { passive: true });
+  // TSFX_BLOCKLY_CONTAINER_RESIZE_V1: the embedded phone layout settles after
+  // Blockly initializes. Resize its SVG when the host gets its final dimensions.
+  let observedBlocklyHost = null;
+  let resizeMountAttempts = 0;
+  const resizeBlocklyToHost = () => {
+    const workspace = window.Blockly?.derivWorkspace;
+    const host = document.querySelector(".bot-builder") || document.getElementById("scratch_div");
+    if (!host || !workspace) return false;
+    const bounds = host.getBoundingClientRect();
+    if (bounds.width < 1 || bounds.height < 1) return false;
+    window.Blockly?.svgResize?.(workspace);
+    return true;
+  };
+  const blocklyHostObserver = typeof ResizeObserver === "function"
+    ? new ResizeObserver(() => requestAnimationFrame(resizeBlocklyToHost))
+    : null;
+  const mountBlocklyResizeObserver = () => {
+    const host = document.querySelector(".bot-builder") || document.getElementById("scratch_div");
+    if (host && host !== observedBlocklyHost) {
+      if (observedBlocklyHost) blocklyHostObserver?.unobserve(observedBlocklyHost);
+      observedBlocklyHost = host;
+      blocklyHostObserver?.observe(host);
+    }
+    if (!resizeBlocklyToHost() && resizeMountAttempts++ < 120) window.setTimeout(mountBlocklyResizeObserver, 250);
+  };
+  mountBlocklyResizeObserver();
   if (!document.getElementById("tsfx-mobile-blockly-layout")) {
     const style = document.createElement("style");
     style.id = "tsfx-mobile-blockly-layout";
