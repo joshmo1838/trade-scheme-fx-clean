@@ -27,3 +27,22 @@
 @keyframes satelliteSpin{from{transform:rotate(0deg) translateX(var(--orbit-radius,78px)) rotate(0deg)}to{transform:rotate(360deg) translateX(var(--orbit-radius,78px)) rotate(-360deg)}}
 @keyframes tradingPulse{50%{filter:brightness(1.22);box-shadow:inset 0 0 38px #25e7a177,0 0 52px #21ffb466}}
 @media(prefers-reduced-motion:reduce){.aiOrb,.aiOrb:before,.aiOrb:after,.aiOrb .core,.aiOrb .satellite,.aiOrb .satelliteAlt{animation:none!important}}
+
+
+/* Pro AI radar animation matched to the supplied screen recording. */
+.aiOrb{width:min(154px,65%);border-color:#31f4ed;background:radial-gradient(circle at 50% 48%,#0a4660 0,#071b31 58%,#050e1d 100%);box-shadow:inset 0 0 30px #14f4e955,0 0 30px #13dce654;animation:radarPulse 2.8s ease-in-out infinite;overflow:hidden}
+.aiOrb:before{inset:1px;border:1px dashed #6bfaf0a8;border-radius:50%;box-shadow:0 0 12px #2dede455;animation:radarRing 11s linear infinite}
+.aiOrb:after{inset:12px;border:1px solid;border-color:#61fff2 #51dff088 #86fff077 #43dbed88;border-radius:50%;box-shadow:inset 0 0 12px #22ece255,0 0 16px #23e6e544;animation:radarRing 7s linear infinite reverse}
+.aiOrb .radarDots{position:absolute;z-index:1;inset:22px;border-radius:50%;background:radial-gradient(circle,#57fff2 1px,transparent 1.5px) 0 0/9px 9px;opacity:.3;mask-image:radial-gradient(circle,transparent 38%,#000 68%);animation:radarDotsPulse 2.8s ease-in-out infinite}
+.aiOrb .scanBeam{position:absolute;z-index:1;left:12%;top:50%;width:76%;height:2px;border-radius:50%;background:linear-gradient(90deg,transparent,#64fff5,#a0fff3,transparent);box-shadow:0 0 9px 2px #42fff080;animation:radarSweep 2.6s ease-in-out infinite;pointer-events:none}
+.aiOrb .core{position:relative;z-index:2;display:grid;place-items:center;width:86px;height:86px;padding:0 6px;box-sizing:border-box;border:1px solid #76fff0;border-radius:50%;background:radial-gradient(circle at 38% 28%,#177f8b,#07162c 75%);box-shadow:inset 0 0 24px #27e8e777,0 0 20px #35f0d855;color:#e9ffff;font-size:12px;font-weight:900;letter-spacing:.08em;text-shadow:0 0 12px #55f5ff;animation:coreBreath 2.4s ease-in-out infinite}
+.aiOrb .scanCaption{position:absolute;z-index:2;top:calc(50% + 25px);width:112px;text-align:center;color:#9ef9f1;font-size:6px;line-height:1.2;letter-spacing:.02em;text-shadow:0 0 7px #31f5ee}
+.aiOrb[data-mode="trading"]{border-color:#69ffd0;box-shadow:inset 0 0 35px #13d7de65,0 0 45px #22ffae66;animation:tradingPulse 1.4s ease-in-out infinite}
+.aiOrb[data-mode="trading"]:before{border-color:#55ffda #a3ffd4 #27d787 #76ffe1;animation-duration:3.2s}
+.aiOrb[data-mode="trading"]:after{border-color:#ffe28b #39ffc277 #39ffc277 #39ffc277;animation-duration:5.2s}
+.orbMarket{margin:-9px 0 12px;text-align:center;color:#d2e8f3;font-size:9px;font-weight:700;letter-spacing:.03em}
+@keyframes radarRing{to{transform:rotate(360deg)}}
+@keyframes radarSweep{0%,100%{transform:translateY(-26px);opacity:.15}50%{transform:translateY(26px);opacity:.9}}
+@keyframes radarDotsPulse{50%{opacity:.5;filter:brightness(1.3)}}
+@keyframes radarPulse{50%{filter:brightness(1.13);box-shadow:inset 0 0 34px #13d7de77,0 0 39px #22ffae40}}
+@media(prefers-reduced-motion:reduce){.aiOrb,.aiOrb:before,.aiOrb:after,.aiOrb .radarDots,.aiOrb .scanBeam,.aiOrb .core{animation:none!important}}
