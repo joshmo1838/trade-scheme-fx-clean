@@ -77,8 +77,15 @@ begin
      c.active_account_id is distinct from o.account_id or c.expires_at<=now() then
     return jsonb_build_object('allowed',false,'code','VERIFIED_DEMO_ACCOUNT_REQUIRED');
   end if;
-  if o.id is null or o.status<>'quoted' or o.quote_expires_at<=now() or o.currency<>'USD' or
-     o.duration<>1 or o.duration_unit<>'t' or o.strategy_version<>'manual-digit-flow-v1' then
+  if o.id is null or o.status<>'quoted' or o.quote_expires_at is null or o.quote_expires_at<=now() or o.currency<>'USD' or
+     o.duration<>1 or o.duration_unit<>'t' or o.strategy_version<>'manual-digit-flow-v1' or
+     o.ask_price is null or o.ask_price<=0 or o.ask_price>o.stake or o.payout is null or o.payout<=o.ask_price or
+     o.proposal_id is null or o.proposal_id !~ '^[A-Za-z0-9_-]{32,128}$' or
+     o.gate_details->>'allowed' is distinct from 'true' or
+     o.edge_details->>'allowed' is distinct from 'true' or
+     o.edge_details->>'status' is distinct from 'validated' or
+     coalesce((o.edge_details->>'expectedValuePerTrade')::numeric,0)<=0 or
+     coalesce((o.edge_details->>'probabilityLowerBound')::numeric,0)<=coalesce((o.edge_details->>'breakEvenProbability')::numeric,1) then
     return jsonb_build_object('allowed',false,'code','QUOTE_INVALID_OR_EXPIRED');
   end if;
   if exists(select 1 from public.deriv_demo_orders where user_id=p_user_id and status in ('reserved','buy_unknown','open')) or
