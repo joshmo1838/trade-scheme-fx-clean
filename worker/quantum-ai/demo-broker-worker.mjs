@@ -476,7 +476,7 @@ async function executeCandidate(row, candidate, signal) {
       .eq('duration_unit', String(candidate.contract.duration_unit || 't')).eq('contract_family', contractFamily)
       .eq('currency', currency).in('bot_id', STRATEGIES.map(item => item.id))
       .in('status', ['won','lost','sold']).not('settled_at', 'is', null).not('profit', 'is', null)
-      .order('settled_at', { ascending: true }).limit(20000);
+      .order('settled_at', { ascending: false }).limit(20000);
     if (settledReply.error || !Array.isArray(settledReply.data)) throw Error('Settled Demo calibration ledger unavailable; no purchase allowed.');
     const cohort = {};
     for (const item of STRATEGIES) {
