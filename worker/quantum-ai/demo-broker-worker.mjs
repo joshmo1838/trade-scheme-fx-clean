@@ -237,12 +237,14 @@ async function settleContract(session, orderId, purchase, contract, stake) {
       const result = await rpc('quantum_demo_settle', { p_user_id: USER, p_order_id: orderId, p_contract_id: final.contractId, p_tx_id: purchase.buyTransactionId, p_status: final.finalStatus, p_buy: final.buyPrice, p_sell: final.sellPrice });
       if (result?.settled !== true) throw Error('Deriv settlement could not be recorded; purchases remain blocked.');
       await recordVerifiedFinalSpots(orderId, final);
+      await db.from('quantum_demo_bot_orders').update({ pending_reason: null, reconciliation_status: 'settled_confirmed' }).eq('id', orderId).eq('status', final.finalStatus);
       await settleCandidateEvent(orderId, final);
       recovery = settleRecovery(recovery, { finalStatus: final.finalStatus, profit: final.profit, settledAt: Date.now() });
       log('Deriv Demo contract settled', final.finalStatus + ' · ' + final.contractId);
       return result;
     }
     if (reply?.proposal_open_contract?.is_sold) throw Error('Final Deriv contract did not match the reserved order.');
+    await db.from('quantum_demo_bot_orders').update({ pending_reason: 'Waiting for Deriv to confirm contract settlement.', reconciliation_status: 'contract_open_confirmed' }).eq('id', orderId).eq('status', 'open');
     log('Deriv Demo contract remains open; keeping it pending while scanning continues', purchase.contractId);
     return { settled: false, contractId: purchase.contractId };
   } catch (error) {
@@ -261,7 +263,7 @@ async function reconcilePendingOrders() {
     const { data: rows, error } = await db.from('quantum_demo_bot_orders')
     .select('id,account_id,control_version,bot_id,market_symbol,contract_type,contract_family,multiplier,barrier,stake,currency,buy_price,buy_transaction_id,contract_id,buy_requested_at,status')
     .eq('user_id', USER).in('status', ['buy_unknown','open'])
-    .order('created_at', { ascending: true }).limit(2);
+    .order('created_at', { ascending: true }).limit(1);
     if (error) throw Error('Uncertain Demo orders cannot be reconciled from the ledger.');
     if (!rows?.length) { nextReconcileAt = 0; accountCheckRetryAt = 0; return; }
     const accountId = rows[0].account_id;
@@ -306,12 +308,12 @@ async function reconcilePendingOrders() {
           verified.push({ reply, purchase });
         }
         if (verified.length !== 1) {
-          await recordProblem(verified.length ? 'Multiple Deriv purchases match an uncertain order; manual reconciliation is required.' : 'No matching Deriv transaction yet; the order stays pending while one additional Demo order may proceed within session risk limits.');
+          await recordProblem(verified.length ? 'Multiple Deriv purchases match an uncertain order; manual reconciliation is required.' : 'No matching Deriv transaction yet; this order stays pending and all new purchases remain blocked.');
           continue;
         }
         transaction = verified[0].purchase;
         const opened = await db.from('quantum_demo_bot_orders').update({
-          status: 'open', contract_id: transaction.contractId, buy_transaction_id: transaction.buyTransactionId,
+          status: 'open', reconciliation_status: 'contract_open_confirmed', pending_reason: 'Deriv statement and open contract confirmed; waiting for settlement.', contract_id: transaction.contractId, buy_transaction_id: transaction.buyTransactionId,
           buy_price: transaction.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString()
         }).eq('id', order.id).eq('status', 'buy_unknown').select('id').maybeSingle();
         if (opened.error || !opened.data) throw Error('Matched Deriv purchase could not be reconciled into the order ledger.');
@@ -445,10 +447,10 @@ async function executeCandidate(row, candidate, signal) {
     }
     const availability = await trading.request('contracts_for', { contracts_for: market });
     const originalDuration = Number(candidate.contract.duration ?? 1);
-    const contractResolution = resolveContractAvailability(availability?.contracts_for?.available, candidate.contract, row.market_category, { allowMinimumTickDuration: !isExplicitBlocklyPlan });
+    const contractResolution = resolveContractAvailability(availability?.contracts_for?.available, candidate.contract, row.market_category, { allowMinimumTickDuration: false });
     if (contractResolution.reason) { await updateCandidateEvent(candidateEventId, { decision: 'SKIPPED', skip_reason: contractResolution.reason }); await recordProblem(contractResolution.reason); log('Skipped unsupported contract', contractResolution.reason); return; }
     candidate = { ...candidate, contract: contractResolution.contract };
-    if (Number(candidate.contract.duration) !== originalDuration) log('Using shortest Deriv-supported tick duration', String(candidate.contract.duration) + ' ticks');
+    if (Number(candidate.contract.duration) !== originalDuration) { await skipCandidate('CONTRACT_DURATION_MISMATCH'); return; }
     const proposalRequest = { proposal: 1, amount: stake, basis: 'stake', currency, underlying_symbol: market,
       ...(row.contract_family === 'MULTIPLIER' ? { contract_type: candidate.contract.contract_type, multiplier: candidate.contract.multiplier,
         limit_order: { stop_loss: Number(row.per_trade_stop_loss), take_profit: Number(row.per_trade_take_profit) } } : candidate.contract) };
@@ -508,7 +510,7 @@ async function executeCandidate(row, candidate, signal) {
     const currentControl = await readControl();
     if (!currentControl || currentControl.mode !== 'running' || currentControl.control_version !== row.control_version || !await acquireLease(row)) throw Error('Stop or lease change before reservation.');
     const orderState = await activeOrderState();
-    // Count one buy_unknown as a risk slot instead of a hard freeze. The reservation RPC caps active positions at two and counts unresolved stake against the stop-loss exposure.
+    // Only this candidate's reservation may remain when the purchase gate runs.
     const checks = tenXChecks({ account, flags: { authorized: USER === process.env.DERIV_DEMO_PILOT_USER_ID, realMoneyDisabled: account.account_type === 'demo' }, control: { mode: 'running', control_version: row.control_version, currency }, leaseOwned: true, stake, bot: { id: candidate.botId, market, minTicks: isExplicitBlocklyPlan ? (Number(risk.consecutiveLosses || 0) > 0 ? Math.max(BLOCKLY_INITIAL_TICKS, Number(plan.recoveryDigits)) : BLOCKLY_INITIAL_TICKS) : HISTORY_SIZE }, signal: { ...signal, prediction: signal.prediction ?? signal.kind }, marketHistory: history, now: Date.now(), quote, proposal: proposalRequest, recovery, openOrderCount: orderState.open + orderState.buyUnknown, ambiguousOrderCount: orderState.reserved + orderState.foreignActive, previousBuyAt: lastBuyAt, minCooldownMs: BUY_COOLDOWN_MS, requireRecoveryGate: !isExplicitBlocklyPlan });
     if (!checks.passed) { const reason = 'GOLDEN_RULE_10X: ' + checks.failed.join(', '); await updateCandidateEvent(candidateEventId, { decision: 'SKIPPED', skip_reason: reason.slice(0, 180), ask_price: askPrice, payout: payoutAmount, proposal_id: quote.id, quote_received_at: new Date(quoteAt).toISOString(), quote_spot_time: Number(quote.spot_time) || null, break_even_probability: breakEvenProbability }); await recordProblem(reason); return; }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) { await skipCandidate('ENTRY_WINDOW_EXPIRED'); return; }
@@ -571,7 +573,8 @@ async function executeCandidate(row, candidate, signal) {
     if (candidateEventId && !sentBuy) {
       try { await updateCandidateEvent(candidateEventId, { decision: 'SKIPPED', skip_reason: reason.slice(0, 180) }); } catch {}
     } else if (candidateEventId && sentBuy) {
-      try { await updateCandidateEvent(candidateEventId, { decision: 'PENDING', skip_reason: 'PURCHASE_RESULT_UNCERTAIN: reconcile broker contract before classifying.' }); } catch {}\n      if (orderId) { try { await db.from('quantum_demo_bot_orders').update({ pending_reason: 'Buy result unknown; waiting for Deriv reconciliation.', reconciliation_status: 'awaiting_deriv_contract_or_statement' }).eq('id', orderId).eq('status', 'buy_unknown'); } catch {} }
+      try { await updateCandidateEvent(candidateEventId, { decision: 'PENDING', skip_reason: 'PURCHASE_RESULT_UNCERTAIN: reconcile broker contract before classifying.' }); } catch {}
+      if (orderId) { try { await db.from('quantum_demo_bot_orders').update({ pending_reason: 'Buy result unknown; waiting for Deriv reconciliation.', reconciliation_status: 'awaiting_deriv_contract_or_statement' }).eq('id', orderId).eq('status', 'buy_unknown'); } catch {} }
     }
     if (!marked && !sentBuy && /worker lease|lease change/i.test(reason)) {
       closeFeed(); closeTrading(); control = null;
