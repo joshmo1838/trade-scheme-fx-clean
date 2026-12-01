@@ -617,7 +617,7 @@ function startFeed() {
     if (Date.now() - feedConnectedAt >= 15_000) feedRetryAttempt = 0;
     feedRetryAt = 0;
     lastTickEpoch = epoch; history.push({ symbol: subscribedMarket, epoch, quote, pip_size: pip }); if (history.length > HISTORY_SIZE) history.shift();
-    if (lastError.startsWith('Selected market feed') || lastError.startsWith('Malformed public tick') || lastError.startsWith('Deriv public feed')) {
+    if (lastError.startsWith('Selected market feed') || lastError.startsWith('Malformed public tick') || lastError.startsWith('Deriv public feed') || lastError === 'Market data paused; retry scheduled.') {
       lastError = '';
       void db.from('quantum_demo_bot_control').update({ last_error: null, updated_at: new Date().toISOString() }).eq('user_id', USER);
     }
