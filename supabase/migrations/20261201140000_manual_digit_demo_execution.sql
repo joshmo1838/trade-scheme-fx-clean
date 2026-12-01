@@ -48,6 +48,37 @@ create index if not exists manual_digit_settled_calibration
   on public.manual_digit_demo_orders(user_id,account_id,market_symbol,contract_type,barrier,duration,duration_unit,strategy_version,settled_at)
   where status in ('won','lost','sold') and settled_at is not null and profit is not null;
 
+-- Serialize cross-workspace Demo reservations. Existing Deriv/Quantum reserve
+-- RPCs update their order rows to reserved; this trigger shares a per-user
+-- advisory lock with the manual reservation RPC and blocks if a manual Digit
+-- contract already holds risk or is unresolved.
+create or replace function public.senfx_guard_manual_digit_parallel_demo_orders()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+  if new.status='reserved' and (tg_op='INSERT' or old.status is distinct from 'reserved') then
+    perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,51635));
+    if exists(select 1 from public.manual_digit_demo_orders where user_id=new.user_id and status in ('reserved','buy_unknown','open')) or
+       exists(select 1 from public.deriv_demo_orders where user_id=new.user_id and status in ('reserved','buy_unknown','open')) or
+       exists(select 1 from public.senfx_demo_bot_orders where user_id=new.user_id and status in ('reserved','buy_unknown','open')) or
+       exists(select 1 from public.quantum_demo_bot_orders where user_id=new.user_id and status in ('reserved','buy_unknown','open')) then
+      raise exception using errcode='23505',message='Another unresolved Demo order already holds this user reservation.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.senfx_guard_manual_digit_parallel_demo_orders() from public,anon,authenticated;
+drop trigger if exists senfx_guard_manual_digit_demo_orders on public.deriv_demo_orders;
+create trigger senfx_guard_manual_digit_demo_orders before insert or update of status on public.deriv_demo_orders
+for each row execute function public.senfx_guard_manual_digit_parallel_demo_orders();
+drop trigger if exists senfx_guard_manual_digit_bot_orders on public.senfx_demo_bot_orders;
+create trigger senfx_guard_manual_digit_bot_orders before insert or update of status on public.senfx_demo_bot_orders
+for each row execute function public.senfx_guard_manual_digit_parallel_demo_orders();
+drop trigger if exists senfx_guard_manual_digit_quantum_orders on public.quantum_demo_bot_orders;
+create trigger senfx_guard_manual_digit_quantum_orders before insert or update of status on public.quantum_demo_bot_orders
+for each row execute function public.senfx_guard_manual_digit_parallel_demo_orders();
+
 create table if not exists public.manual_digit_demo_daily_risk (
   user_id uuid not null references auth.users(id) on delete cascade,
   account_id text not null,
@@ -72,6 +103,7 @@ declare c public.deriv_connections%rowtype; o public.manual_digit_demo_orders%ro
         r public.manual_digit_demo_daily_risk%rowtype; v_day date := (now() at time zone 'UTC')::date;
 begin
   select * into c from public.deriv_connections where user_id=p_user_id for update;
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text,51635));
   select * into o from public.manual_digit_demo_orders where id=p_order_id and user_id=p_user_id for update;
   if c.user_id is null or c.status<>'connected' or c.active_account_type<>'demo' or
      c.active_account_id is distinct from o.account_id or c.expires_at<=now() then
