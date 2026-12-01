@@ -6,6 +6,7 @@ import { mapQuantumDemoSignal } from '../../lib/quantum/demo-contracts.mjs';
 import { freeBotDigitsSignal, freeBotRiseFallSignal } from '../../lib/quantum/free-bot-digits-strategy.mjs';
 import { resolveContractAvailability } from '../../lib/quantum/contract-availability.mjs';
 import { selectCredibleStrategy, summarizeSettledDemoOrders, evaluateSettledQuoteEdge } from '../../lib/quantum/demo-settled-edge.mjs';
+import { evaluateAdaptiveDemoFlow } from '../../lib/quantum/demo-market-flow-gate.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
 import { isVerifiedDemoAccount, isFreshPublicTick, validBrokerProposal, verifiedBuyResponse, verifiedFinalContract, finalContractFailureReason, safeToPurchase } from '../../lib/quantum/demo-worker-safety.mjs';
 import { isWithinEntryWindow, mergeTickWindow, QUANTUM_DEMO_HISTORY_SIZE, ticksFromHistoryMessage } from './tick-window.mjs';
@@ -61,6 +62,15 @@ async function readControl() {
   const { data, error } = await db.from('quantum_demo_bot_control').select('*').eq('user_id', USER).maybeSingle();
   if (error) throw Error('Control ledger unavailable.');
   return data;
+}
+async function researchPilotOpen() {
+  const { data, error } = await db.from('quantum_demo_pilot_window')
+    .select('pilot_user_id,started_at,expires_at,closed_at')
+    .eq('singleton', true).maybeSingle();
+  if (error) throw Error('Admin Demo calibration window could not be verified.');
+  return !!data && data.pilot_user_id === USER && !!data.started_at &&
+    !data.closed_at && Number.isFinite(Date.parse(data.expires_at)) &&
+    Date.parse(data.expires_at) > Date.now();
 }
 async function acquireLease(row) {
   const result = await rpc('quantum_demo_worker_heartbeat', { p_user_id: USER, p_worker_id: WORKER_ID, p_version: row.control_version });
@@ -425,10 +435,15 @@ async function executeCandidate(row, candidate, signal) {
       plan?.marketCategory === row.market_category && plan?.duration === 1 &&
       plan?.durationUnit === 't' && plan?.tradeTypeCategory === 'digits' &&
       plan?.tradeType === 'evenodd';
+    const pilotResearchMode = !isExplicitBlocklyPlan && await researchPilotOpen();
+    const flowGate = pilotResearchMode ? evaluateAdaptiveDemoFlow(history, signal) : null;
     const priorOrders = await activeOrderState();
     if (priorOrders.total > 0) { await skipCandidate('PRIOR_PURCHASE_UNRESOLVED'); return; }
-    // The raw 300-tick observed rate is descriptive only. The adaptive purchase gate
-    // below uses the fresh quote's break-even point and validated settled-Demo evidence.
+    if (pilotResearchMode && !flowGate?.allowed) {
+      const detail = flowGate ? `score=${(flowGate.flowScore * 100).toFixed(1)}% threshold=${(flowGate.threshold * 100).toFixed(1)}% short=${(flowGate.shortRate * 100).toFixed(1)}% medium=${(flowGate.mediumRate * 100).toFixed(1)}% long=${(flowGate.longRate * 100).toFixed(1)}%` : 'insufficient market data';
+      await skipCandidate('ADAPTIVE_FLOW_GATE_BLOCKED ' + detail);
+      return;
+    }
     const readiness = { allowed: false, code: 'SETTLED_DEMO_CALIBRATION_REQUIRED', evidence: null };
     const { token, account } = await readDemoAccount(stake, currency);
     if (account.account_id !== row.account_id) throw Error('Selected Demo account changed while the run was active.');
@@ -480,17 +495,19 @@ async function executeCandidate(row, candidate, signal) {
     }
     const selection = selectCredibleStrategy(cohort, candidate.botId, undefined, STRATEGIES.map(item => item.id));
     const economics = evaluateSettledQuoteEdge(selection, quote, 0);
+    const validatedEdge = selection.selected && economics.allowed;
+    const calibrationAllowed = pilotResearchMode && flowGate?.allowed === true;
     await updateCandidateEvent(candidateEventId, { strategy_version: strategy?.version || null,
-      quote_aware_status: selection.selected ? (economics.allowed ? 'CALIBRATED_POSITIVE_EDGE' : 'CALIBRATED_NO_EDGE') : 'NOT_YET_VALIDATED',
+      quote_aware_status: selection.selected ? 'CALIBRATED' : 'NOT_YET_VALIDATED',
       selector_sample_size: selection.stats?.sampleSize ?? cohort[candidate.botId]?.sampleSize ?? 0,
       selector_win_rate: selection.stats?.winRate ?? cohort[candidate.botId]?.winRate ?? null,
       selector_wilson_lower: selection.stats?.wilsonLower ?? cohort[candidate.botId]?.wilsonLower ?? null,
       selector_wilson_upper: selection.stats?.wilsonUpper ?? cohort[candidate.botId]?.wilsonUpper ?? null,
       selector_net_profit: selection.stats?.netProfit ?? cohort[candidate.botId]?.netProfit ?? null,
       selector_max_drawdown: selection.stats?.maxDrawdown ?? cohort[candidate.botId]?.maxDrawdown ?? null });
-    if (!selection.selected || !economics.allowed) {
+    if (!validatedEdge && !calibrationAllowed) {
       const reason = !selection.selected ? 'shadow mode — not yet validated' : economics.code;
-      await skipCandidate(reason, { quote_aware_status: selection.selected ? 'CALIBRATED_NO_EDGE' : 'NOT_YET_VALIDATED',
+      await skipCandidate(reason, { quote_aware_status: selection.selected ? 'CALIBRATED' : 'NOT_YET_VALIDATED',
         ask_price: askPrice, payout: payoutAmount, proposal_id: quote.id,
         quote_received_at: new Date(quoteAt).toISOString(), quote_spot_time: Number(quote.spot_time) || null,
         break_even_probability: economics.breakEvenProbability ?? breakEvenProbability });
@@ -552,7 +569,8 @@ async function executeCandidate(row, candidate, signal) {
     const { data: opened, error: openError } = await db.from('quantum_demo_bot_orders').update({ status: 'open', pending_reason: null, reconciliation_status: 'contract_open_confirmed', contract_id: purchase.contractId, buy_transaction_id: purchase.buyTransactionId, buy_price: purchase.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', orderId).eq('status', 'buy_unknown').select('id').maybeSingle();
     if (openError || !opened) throw Error('Broker purchase confirmed but ledger update failed; no retry.');
     const tradeReason = isExplicitBlocklyPlan ? 'Passed the existing Blockly execution checks.'
-      : 'Passed the adaptive live-quote break-even and validated settled-Demo edge checks.';
+      : validatedEdge ? 'Passed the adaptive live-quote break-even and validated settled-Demo edge checks.'
+      : `EXPLORATORY DEMO CALIBRATION · not validated · flow ${(flowGate.flowScore * 100).toFixed(1)}% / gate ${(flowGate.threshold * 100).toFixed(1)}%`;
     await updateCandidateEvent(candidateEventId, { decision: 'TRADED', trade_reason: tradeReason, skip_reason: null });
     const settlement = await settleContract(trading, orderId, purchase, candidate.contract, stake);
     if (settlement.settled && row.trade_plan?.contractFamily === 'OPTIONS') blocklyLossStreak = Number(settlement.profit) < 0 ? blocklyLossStreak + 1 : 0;
