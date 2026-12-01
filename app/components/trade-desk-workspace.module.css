@@ -1,0 +1,16 @@
+.desk{min-height:100vh;background:#050b14;color:#e8f2ff;font-family:Arial,Helvetica,sans-serif}
+.topbar{height:64px;display:flex;align-items:center;gap:16px;padding:0 clamp(14px,3vw,42px);border-bottom:1px solid #1d2c3e;background:#0a121e;box-sizing:border-box}
+.brand{display:flex;align-items:center;gap:10px;color:#edf6ff;font-size:18px;font-weight:900;letter-spacing:.025em;text-decoration:none;white-space:nowrap}
+.brand b{color:#35d7df}
+.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#111c31;color:#f1d878;font-size:17px}
+.account{display:flex;align-items:center;gap:9px;margin-left:auto;color:#50d5c2;font-size:14px;font-weight:800;white-space:nowrap}
+.account i{width:10px;height:10px;border-radius:50%;background:#e4ae3d;box-shadow:0 0 0 4px #e4ae3d24}
+.account i[data-linked="true"]{background:#39df9a;box-shadow:0 0 0 4px #39df9a24}
+.connect{border:1px solid #27cabb;border-radius:7px;padding:9px 12px;color:#b8fff0;background:#073b39;text-decoration:none;font-size:12px;font-weight:800;white-space:nowrap}
+.tabs{min-height:48px;display:flex;align-items:stretch;gap:4px;padding:0 clamp(8px,2vw,28px);background:#081525;border-bottom:1px solid #1b2d42;overflow-x:auto}
+.tabs button{display:flex;align-items:center;gap:8px;padding:0 18px;border:0;border-bottom:2px solid transparent;background:transparent;color:#a8bed4;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
+.tabs button[aria-pressed="true"]{border-bottom-color:#28e2d0;background:linear-gradient(180deg,transparent,#0a4442);color:#e4fff8}
+.tabs button span{font-size:17px;color:#4de4d7}
+.demoOnly{display:flex;align-items:center;margin-left:auto;color:#e4d294;font-size:9px;font-weight:900;letter-spacing:.07em;white-space:nowrap}
+.body{padding:12px clamp(8px,1.5vw,22px) 24px;max-width:1600px;margin:0 auto}
+@media(max-width:620px){.topbar{height:54px;gap:8px;padding:0 10px}.brand{font-size:13px;gap:6px}.logo{width:28px;height:28px}.account{font-size:10px;gap:6px}.account i{width:8px;height:8px}.connect{font-size:10px;padding:7px 8px}.tabs button{font-size:11px;padding:0 12px}.demoOnly{font-size:7px;margin-left:4px}.body{padding:8px 7px 18px}}
