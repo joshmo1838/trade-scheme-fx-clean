@@ -361,6 +361,14 @@ export async function POST(request: NextRequest) {
         if (final) await settle(context, order, final);
         return NextResponse.json({ success: true, status: final ? "settled" : "open", contractId: order.contract_id, profit: final?.profit ?? null }, { headers });
       }
+      if (order.status === "reserved" && !order.buy_requested_at) {
+        const released = await context.admin.rpc("senfx_manual_digit_release", {
+          p_user_id: context.user.id, p_order_id: order.id,
+          p_reason: "No Buy request was marked or sent; reservation released during reconciliation.",
+        });
+        if (released.error || released.data?.released !== true) return NextResponse.json({ success: false, status: "reserved", reason: "No purchase was sent, but the unused risk reservation could not yet be released." }, { status: 202, headers });
+        return NextResponse.json({ success: true, status: "rejected", reason: "No purchase was sent; unused risk reservation released." }, { headers });
+      }
       if (order.status === "open") {
         session = await openDerivDemoSession(context);
         const statusReply: any = await session.request("proposal_open_contract", { proposal_open_contract: 1, contract_id: Number(order.contract_id) }, 10_000);
@@ -379,7 +387,12 @@ export async function POST(request: NextRequest) {
       // reservation and reconcile by statement; never blindly resend.
       try {
         const context = await getDerivDemoContext();
-        await context.admin.from("manual_digit_demo_orders").update({ pending_reason: "Buy result unknown; waiting for Deriv statement and contract reconciliation.", reconciliation_status: "awaiting_deriv_contract_or_statement", updated_at: new Date().toISOString() }).eq("id", orderId).eq("status", "buy_unknown");
+        const state = await context.admin.from("manual_digit_demo_orders").select("status,buy_requested_at").eq("id", orderId).eq("user_id", context.user.id).maybeSingle();
+        if (state.data?.status === "reserved" && !state.data.buy_requested_at) {
+          await context.admin.rpc("senfx_manual_digit_release", { p_user_id: context.user.id, p_order_id: orderId, p_reason: "Buy marker was not committed; no Deriv purchase was sent." });
+        } else {
+          await context.admin.from("manual_digit_demo_orders").update({ pending_reason: "Buy result unknown; waiting for Deriv statement and contract reconciliation.", reconciliation_status: "awaiting_deriv_contract_or_statement", updated_at: new Date().toISOString() }).eq("id", orderId).eq("status", "buy_unknown");
+        }
       } catch { /* Keep the persisted unknown state unchanged. */ }
       return NextResponse.json({ success: false, code: "DEMO_BUY_RECONCILIATION_REQUIRED", orderId, status: "buy_unknown", message: "The Buy result is uncertain. Do not retry; reconcile this Demo ticket." }, { status: 202, headers });
     }

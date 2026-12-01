@@ -227,7 +227,7 @@ export default function ManualPaperTicket() {
 
   useEffect(() => {
     const current = snapshot?.activeOrder;
-    if (!current || !["open", "buy_unknown"].includes(current.status)) return;
+    if (!current || !["reserved", "open", "buy_unknown"].includes(current.status)) return;
     let cancelled = false;
     const poll = async () => {
       try {
