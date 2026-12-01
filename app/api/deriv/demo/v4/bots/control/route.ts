@@ -52,7 +52,7 @@ export async function GET(request:NextRequest){
   const orders=data?.bot_id&&data.account_id?await db.from('quantum_demo_bot_orders').select('id,account_id,control_version,bot_id,signal_kind,market_symbol,contract_type,stake,status,profit,ask_price,payout,buy_price,sell_price,entry_spot,exit_spot,currency,duration,duration_unit,buy_requested_at,contract_id,buy_transaction_id,quote_expires_at,pending_reason,reconciliation_status,created_at,opened_at,settled_at').eq('user_id',userId).eq('account_id',data.account_id).or(`and(control_version.eq.${version},bot_id.eq.${data.bot_id}),status.in.(quoted,reserved,buy_unknown,open)`).order('created_at',{ascending:false}).limit(200):null;
   if(orders?.error){console.error('[quantum-demo-control] order status query failed',{code:orders.error.code||'unknown',message:orders.error.message.slice(0,240)});return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);}
   const candidateEvents=data?.account_id?await db.from('quantum_demo_candidate_events')
-   .select('id,signal_kind,signal_score,signal_sample_size,market_symbol,requested_contract,currency,stake,ask_price,payout,quote_spot,quote_date_start,quote_longcode,proposal_id,quote_received_at,quote_spot_time,break_even_probability,quote_aware_status,strategy_version,selector_sample_size,selector_win_rate,selector_wilson_lower,selector_wilson_upper,selector_net_profit,selector_max_drawdown,decision,trade_reason,skip_reason,settlement,net_profit,settled_at,created_at')
+   .select('id,signal_kind,signal_score,signal_sample_size,market_symbol,requested_contract,currency,stake,ask_price,payout,quote_spot,quote_date_start,quote_longcode,proposal_id,quote_received_at,quote_spot_time,break_even_probability,quote_aware_status,order_id,strategy_version,selector_sample_size,selector_win_rate,selector_wilson_lower,selector_wilson_upper,selector_net_profit,selector_max_drawdown,decision,trade_reason,skip_reason,settlement,net_profit,settled_at,created_at')
    .eq('user_id',userId).eq('account_id',data.account_id).eq('control_version',version)
    .order('created_at',{ascending:false}).limit(100):null;
   if(candidateEvents?.error){console.error('[quantum-demo-control] candidate journal query failed',{code:candidateEvents.error.code||'unknown',message:candidateEvents.error.message.slice(0,240)});return denied('QUANTUM_DEMO_CANDIDATE_JOURNAL_UNAVAILABLE',503);}
@@ -88,7 +88,7 @@ export async function GET(request:NextRequest){
     settledAt:x.settled_at,createdAt:x.created_at
    })),
   };
-  const activity=rows.slice(0,100).map(x=>({
+  const orderActivity=rows.slice(0,100).map(x=>({
    id:String(x.id),signalKind:String(x.signal_kind||''),marketSymbol:String(x.market_symbol||''),
    contractType:String(x.contract_type||''),stake:Number(x.stake),status:String(x.status||''),
    currency:String(x.currency||'USD'),duration:Number(x.duration||0),durationUnit:String(x.duration_unit||''),
@@ -102,6 +102,15 @@ export async function GET(request:NextRequest){
    settlementMs:x.opened_at&&x.settled_at?Math.max(0,new Date(x.settled_at).getTime()-new Date(x.opened_at).getTime()):null,
    profit:x.profit===null?null:Number(x.profit),
   }));
+  const skippedActivity=(candidateEvents?.data||[]).filter((x:any)=>x.decision==='SKIPPED'&&!x.order_id).map((x:any)=>({
+   id:'candidate:'+String(x.id),signalKind:String(x.signal_kind||''),marketSymbol:String(x.market_symbol||''),
+   contractType:String(x.requested_contract?.contract_type||''),stake:Number(x.stake||0),status:'skipped',
+   currency:String(x.currency||'USD'),duration:Number(x.requested_contract?.duration||0),durationUnit:String(x.requested_contract?.duration_unit||''),
+   createdAt:x.created_at,pendingReason:String(x.skip_reason||'Candidate skipped before purchase.'),pendingAgeMs:null,
+   reconciliationStatus:'no_purchase_sent',askPrice:x.ask_price===null?null:Number(x.ask_price),payout:x.payout===null?null:Number(x.payout),
+   buyPrice:null,sellPrice:null,entrySpot:null,exitSpot:null,profit:null
+  }));
+  const activity=[...orderActivity,...skippedActivity].sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()).slice(0,100);
   return NextResponse.json({ok:true,mode:'virtual-deriv-demo-only',botCount:STRATEGIES.length,
    run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),martingaleMultiplier:Number(data.trade_plan?.martingaleMultiplier||1),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,activity,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
    controlsEnabled:flagsOn(),realMoneySupported:false,demoCurrency,
