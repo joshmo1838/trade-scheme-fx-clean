@@ -8,6 +8,7 @@ import { resolveContractAvailability } from '../../lib/quantum/contract-availabi
 import { selectCredibleStrategy, summarizeSettledDemoOrders, evaluateSettledQuoteEdge } from '../../lib/quantum/demo-settled-edge.mjs';
 import { evaluateAdaptiveDemoFlow } from '../../lib/quantum/demo-market-flow-gate.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
+import { calculateDemoMartingaleStake, MAX_DEMO_MARTINGALE_STEPS } from '../../lib/quantum/demo-martingale-stake.mjs';
 import { isVerifiedDemoAccount, isFreshPublicTick, validBrokerProposal, verifiedBuyResponse, verifiedFinalContract, finalContractFailureReason, safeToPurchase } from '../../lib/quantum/demo-worker-safety.mjs';
 import { isWithinEntryWindow, mergeTickWindow, QUANTUM_DEMO_HISTORY_SIZE, ticksFromHistoryMessage } from './tick-window.mjs';
 
@@ -176,8 +177,12 @@ async function settleCandidateEvent(orderId, final) {
   if (error) log('Settled candidate details could not be refreshed', String(error.message || 'journal update failed'));
 }
 async function blocklyRiskStake(row) {
-  if (!row.trade_plan || row.trade_plan.contractFamily !== 'OPTIONS') return { allowed: true, stake: Number(row.stake), consecutiveLosses: 0 };
-  const { data, error } = await db.from('quantum_demo_bot_orders').select('status,profit').eq('user_id', USER).eq('control_version', row.control_version).in('status', ['won','lost','sold']).order('created_at', { ascending: false }).limit(1000);
+  if (!row.trade_plan || row.trade_plan.contractFamily !== 'OPTIONS') return { allowed: true, stake: Number(row.stake), consecutiveLosses: 0, martingaleStep: 0 };
+  const { data, error } = await db.from('quantum_demo_bot_orders')
+    .select('status,profit,stake,settled_at')
+    .eq('user_id', USER).eq('control_version', row.control_version)
+    .in('status', ['won','lost','sold']).not('settled_at', 'is', null)
+    .order('settled_at', { ascending: false }).limit(1000);
   if (error || !Array.isArray(data)) throw Error('Blockly session P/L could not be confirmed; run stopped before any new purchase.');
   const sessionProfit = data.reduce((sum, order) => sum + Number(order.profit || 0), 0);
   if (sessionProfit >= Number(row.session_take_profit)) {
@@ -188,8 +193,24 @@ async function blocklyRiskStake(row) {
     await stopRun('Blockly session stop loss reached.');
     return { allowed: false, code: 'SESSION_RISK_LIMIT_REACHED' };
   }
-  // Always use the configured virtual stake. Losses never increase it.
-  return { allowed: true, stake: Number(row.stake), consecutiveLosses: 0 };
+  const risk = calculateDemoMartingaleStake({
+    baseStake: Number(row.stake),
+    multiplier: Number(row.trade_plan.martingaleMultiplier ?? 1),
+    settledOrders: data,
+    sessionProfit,
+    sessionStopLoss: Number(row.session_stop_loss),
+    maxSteps: MAX_DEMO_MARTINGALE_STEPS,
+  });
+  if (!risk.allowed) {
+    await stopRun(risk.code === 'MARTINGALE_STEPS_EXHAUSTED'
+      ? 'Demo martingale step cap reached; session stopped before the next purchase.'
+      : 'Next Demo stake would breach the session stop-loss; session stopped before purchase.');
+    return risk;
+  }
+  if (risk.martingaleStep > 0) {
+    log('Demo martingale stake selected', `step ${risk.martingaleStep}/${MAX_DEMO_MARTINGALE_STEPS} · USD ${risk.stake.toFixed(2)}`);
+  }
+  return risk;
 }
 const DIGIT_STRATEGY_MODELS = new Set(['DIGIT_ANALYSIS','ODD_EVEN','SEQUENTIAL_ANALYSIS']);
 function signalForRun(row, history, index) {
@@ -418,6 +439,7 @@ async function executeCandidate(row, candidate, signal) {
     const risk = await blocklyRiskStake(row);
     if (!risk.allowed) { await skipCandidate(risk.code || 'STAKE_RISK_GUARD'); return; }
     const stake = risk.stake;
+    if (risk.martingaleStep > 0) log('Demo martingale progression', `step ${risk.martingaleStep}/${MAX_DEMO_MARTINGALE_STEPS} · next stake USD ${stake.toFixed(2)}`);
     const strategy = STRATEGIES.find(item => item.id === candidate.botId);
     const contractFamily = row.contract_family || 'OPTIONS';
     const configuration = {
