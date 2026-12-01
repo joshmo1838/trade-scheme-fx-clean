@@ -56,6 +56,7 @@ function formatPrice(value: number | null, pipSize = 2) {
 }
 
 const CSS = [
+  "body>.marketTicker:has(+.digitTrader){display:none}",
   ".digitTrader{--ink:#132638;--muted:#718094;--line:#e6ebf0;--navy:#092c4a;--teal:#48b6bc;min-height:100svh;background:#f6f8fa;color:var(--ink);font-family:Arial,Helvetica,sans-serif;padding-bottom:32px}",
   ".dtTop{height:60px;padding:0 max(14px,calc((100% - 1160px)/2));display:flex;align-items:center;gap:13px;background:#fff;border-bottom:1px solid #e4e8ed;position:sticky;top:0;z-index:20}",
   ".dtBrand{display:flex;align-items:center;gap:9px;color:#102a43;font-weight:900;font-size:14px;letter-spacing:.02em;text-decoration:none;white-space:nowrap}",
