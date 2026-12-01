@@ -661,6 +661,8 @@ async function poll() {
   polling = true;
   try {
     let row = await readControl();
+    // Restore the persisted status so a feed error from the previous process can clear after fresh ticks return.
+    lastError = String(row?.last_error || '');
     if (row && row.user_id === USER && ['USD','AUD'].includes(row.currency) && row.mode === 'running' && !await acquireLease(row)) throw Error('Another worker owns the current run lease.');
     control = row;
     if (accountCheckRetryAt > Date.now()) { closeFeed(); closeTrading(); return; }
