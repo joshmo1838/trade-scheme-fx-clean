@@ -62,15 +62,6 @@ async function readControl() {
   if (error) throw Error('Control ledger unavailable.');
   return data;
 }
-async function researchPilotOpen() {
-  const { data, error } = await db.from('quantum_demo_pilot_window')
-    .select('pilot_user_id,started_at,expires_at,closed_at')
-    .eq('singleton', true).maybeSingle();
-  if (error) throw Error('Admin Demo pilot window could not be verified.');
-  return !!data && data.pilot_user_id === USER && !!data.started_at &&
-    !data.closed_at && Number.isFinite(Date.parse(data.expires_at)) &&
-    Date.parse(data.expires_at) > Date.now();
-}
 async function acquireLease(row) {
   const result = await rpc('quantum_demo_worker_heartbeat', { p_user_id: USER, p_worker_id: WORKER_ID, p_version: row.control_version });
   return result?.owned === true;
@@ -434,10 +425,10 @@ async function executeCandidate(row, candidate, signal) {
       plan?.marketCategory === row.market_category && plan?.duration === 1 &&
       plan?.durationUnit === 't' && plan?.tradeTypeCategory === 'digits' &&
       plan?.tradeType === 'evenodd';
-    const pilotResearchMode = !isExplicitBlocklyPlan && await researchPilotOpen();
     const priorOrders = await activeOrderState();
     if (priorOrders.total > 0) { await skipCandidate('PRIOR_PURCHASE_UNRESOLVED'); return; }
-    if (pilotResearchMode && Number(signal.historicalPercent) < 52) { await skipCandidate('SIGNAL_BELOW_PRESERVED_52_PERCENT_GATE'); return; }
+    // The raw 300-tick observed rate is descriptive only. The adaptive purchase gate
+    // below uses the fresh quote's break-even point and validated settled-Demo evidence.
     const readiness = { allowed: false, code: 'SETTLED_DEMO_CALIBRATION_REQUIRED', evidence: null };
     const { token, account } = await readDemoAccount(stake, currency);
     if (account.account_id !== row.account_id) throw Error('Selected Demo account changed while the run was active.');
@@ -561,8 +552,7 @@ async function executeCandidate(row, candidate, signal) {
     const { data: opened, error: openError } = await db.from('quantum_demo_bot_orders').update({ status: 'open', pending_reason: null, reconciliation_status: 'contract_open_confirmed', contract_id: purchase.contractId, buy_transaction_id: purchase.buyTransactionId, buy_price: purchase.buyPrice, opened_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', orderId).eq('status', 'buy_unknown').select('id').maybeSingle();
     if (openError || !opened) throw Error('Broker purchase confirmed but ledger update failed; no retry.');
     const tradeReason = isExplicitBlocklyPlan ? 'Passed the existing Blockly execution checks.'
-      : pilotResearchMode ? 'Passed the existing 54% signal gate and retained Demo safety checks.'
-      : 'Passed the calibrated strategy and quote expected-value checks.';
+      : 'Passed the adaptive live-quote break-even and validated settled-Demo edge checks.';
     await updateCandidateEvent(candidateEventId, { decision: 'TRADED', trade_reason: tradeReason, skip_reason: null });
     const settlement = await settleContract(trading, orderId, purchase, candidate.contract, stake);
     if (settlement.settled && row.trade_plan?.contractFamily === 'OPTIONS') blocklyLossStreak = Number(settlement.profit) < 0 ? blocklyLossStreak + 1 : 0;
