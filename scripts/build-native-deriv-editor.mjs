@@ -56,6 +56,7 @@ try {
   const hasLiveResultCounters = builtIndex.includes("TSFX_LIVE_RESULT_COUNTERS_V1");
   const hasParentDerivConnection = builtIndex.includes("TSFX_PARENT_DERIV_CONNECTION_V1");
   const hasMemoryOnlyStorage = builtIndex.includes("TSFX_BLOCKLY_MEMORY_ONLY_STORAGE_V1");
+  const hasRunButtonStateColors = builtIndex.includes("TSFX_RUN_BUTTON_STATE_COLORS_V1");
   const currencyUtils = await readFile(path.join(source, "src/external/bot-skeleton/scratch/utils/index.js"), "utf8");
   const hasUsdCurrencyPatch = currencyUtils.includes("TSFX_BLOCKLY_USD_CURRENCY_V1");
   const clientStore = await readFile(path.join(source, "src/stores/client-store.ts"), "utf8");
@@ -65,7 +66,7 @@ try {
   const hasStaticEditorImports = appEntry.includes("TSFX_STATIC_EDITOR_ENTRY_IMPORTS_V1") && appRoot.includes("TSFX_STATIC_EDITOR_ROOT_IMPORTS_V1");
   // Never ship the vendor's development bundle: it injects React Refresh and
   // HMR clients that cannot run in the isolated production iframe.
-  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasLiveResultCounters || !hasParentDerivConnection || !hasMemoryOnlyStorage || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
+  rebuild = entry.includes("reactRefreshEntry") || entry.includes("module.hot") || !hasStartupFallback || !hasFreshWorkspaceReset || !hasSessionRiskBootstrap || !hasLiveResultCounters || !hasParentDerivConnection || !hasMemoryOnlyStorage || !hasRunButtonStateColors || !hasUsdCurrencyPatch || !hasUsdDefaultCurrency || !hasStaticEditorImports;
 } catch {
   rebuild = true;
 }
@@ -654,6 +655,25 @@ const safetyShim = `<script>
       run.style.setProperty("touch-action", "manipulation", "important");
       run.style.setProperty("min-height", "56px", "important");
       run.style.setProperty("-webkit-tap-highlight-color", "transparent", "important");
+      // TSFX_RUN_BUTTON_STATE_COLORS_V1: show a vivid green ready state and a red Stop state.
+      if (runState.running) {
+        run.dataset.tsfxRunState = "running";
+        run.style.setProperty("background", "#f5222d", "important");
+        run.style.setProperty("color", "#ffffff", "important");
+        run.style.setProperty("border-color", "#f5222d", "important");
+        run.style.setProperty("box-shadow", "0 0 22px rgba(245,34,45,.48)", "important");
+        run.style.setProperty("opacity", "1", "important");
+      } else if (runState.canRun === true) {
+        run.dataset.tsfxRunState = "ready";
+        run.style.setProperty("background", "#00e600", "important");
+        run.style.setProperty("color", "#ffffff", "important");
+        run.style.setProperty("border-color", "#00e600", "important");
+        run.style.setProperty("box-shadow", "0 0 22px rgba(0,230,0,.48)", "important");
+        run.style.setProperty("opacity", "1", "important");
+      } else {
+        delete run.dataset.tsfxRunState;
+        for (const property of ["background", "color", "border-color", "box-shadow", "opacity"]) run.style.removeProperty(property);
+      }
       const runLabel = runState.running ? "Stop virtual Demo bot" : "Run virtual Demo bot from Blockly";
       const supportedPlan = isSupportedPlan();
       const emptyWorkspace = !(window.Blockly?.derivWorkspace?.getAllBlocks?.(false)?.length);
