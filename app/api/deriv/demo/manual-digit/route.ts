@@ -9,7 +9,7 @@ import { validBrokerProposal } from "@/lib/quantum/demo-worker-safety.mjs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 25;
+export const maxDuration = 60;
 
 const headers = { "Cache-Control": "no-store, max-age=0" };
 const PUBLIC_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
