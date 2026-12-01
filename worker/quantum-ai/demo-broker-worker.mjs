@@ -439,7 +439,6 @@ async function executeCandidate(row, candidate, signal) {
     const risk = await blocklyRiskStake(row);
     if (!risk.allowed) { await skipCandidate(risk.code || 'STAKE_RISK_GUARD'); return; }
     const stake = risk.stake;
-    if (risk.martingaleStep > 0) log('Demo martingale progression', `step ${risk.martingaleStep}/${MAX_DEMO_MARTINGALE_STEPS} · next stake USD ${stake.toFixed(2)}`);
     const strategy = STRATEGIES.find(item => item.id === candidate.botId);
     const contractFamily = row.contract_family || 'OPTIONS';
     const configuration = {
