@@ -260,7 +260,7 @@ const safetyShim = `<script>
   const isSupportedPlan = () => {
     const plan = currentPlan();
     return plan.strategyId === strategyId &&
-      plan.marketCategory === "synthetic_index" && plan.marketSymbol === "R_25" &&
+      plan.marketCategory === "synthetic_index" && ["R_25", "1HZ25V"].includes(plan.marketSymbol) &&
       plan.duration === 1 && String(plan.durationUnit || "").toLowerCase() === "t" &&
       String(plan.tradeTypeCategory || "").toLowerCase() === "digits" &&
       String(plan.tradeType || "").toLowerCase() === "evenodd" &&
