@@ -226,3 +226,13 @@ test("Deriv reconnect saves only an active verified Demo account selection", asy
   assert.match(callback, /active_account_id: selectedDemo\?\.account_id/);
   assert.match(callback, /active_account_type: selectedDemo \? "demo" : null/);
 });
+
+test("skipped Demo candidates render as unpurchased instead of pending trades", async () => {
+  const script = await read("../scripts/build-native-deriv-editor.mjs");
+  assert.match(script, /const noPurchase = \["skipped","expired","rejected","cancelled","quoted","reserved"\]/);
+  assert.match(script, /"Skipped · no purchase sent"/);
+  assert.match(script, /noPurchase \? "Not purchased"/);
+  assert.match(script, /noPurchase \? "Purchase not sent"/);
+  assert.match(script, /Requested stake .* · not placed/);
+  assert.match(script, /!row\.buyRequestedAt && !row\.contractId/);
+});
