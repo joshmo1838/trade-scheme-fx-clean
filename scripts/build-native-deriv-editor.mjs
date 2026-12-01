@@ -361,19 +361,28 @@ const safetyShim = `<script>
         const contract = String(row.contractType||row.signalKind||"Trade").replaceAll("_"," ");
         type.append(document.createTextNode(contract+" · "+String(row.marketSymbol||"")));
         const stateLine = document.createElement("small");
+        const status = String(row.status||"").toLowerCase();
+        const noPurchase = ["skipped","expired","rejected","cancelled","quoted","reserved"].includes(status) &&
+          !row.buyRequestedAt && !row.contractId && (row.buyPrice === null || row.buyPrice === undefined);
         const settled = row.profit !== null && row.profit !== undefined;
         const won = settled && Number(row.profit) > 0;
         const lost = settled && Number(row.profit) < 0;
-        const resultText = won ? "Won" : lost ? "Lost" : settled ? "Settled" : String(row.status||"Pending").replaceAll("_"," ");
+        const resultText = noPurchase
+          ? (status === "skipped" ? "Skipped · no purchase sent" :
+            ["quoted","reserved"].includes(status) ? "Quote reserved · no purchase sent" :
+            status.charAt(0).toUpperCase()+status.slice(1)+" · no purchase sent")
+          : won ? "Won" : lost ? "Lost" : settled ? "Settled" : status.replaceAll("_"," ") || "Pending";
         stateLine.style.cssText = "display:block;margin-top:3px;font-size:10px;font-weight:700;color:"+(won?"#37d99a":lost?"#ff7186":"#96a5b8");
         stateLine.textContent = resultText;
         type.appendChild(stateLine);
-        if (["quoted","reserved","buy_unknown","open","skipped","rejected"].includes(String(row.status||""))) {
+        if (["quoted","reserved","buy_unknown","open","skipped","rejected","expired","cancelled"].includes(status)) {
           const pendingInfo = document.createElement("small");
-          pendingInfo.style.cssText = "display:block;margin-top:3px;color:"+(["skipped","rejected"].includes(String(row.status||""))?"#f7a76d":"#f7c66d")+";font-size:10px;line-height:1.35;overflow-wrap:anywhere";
+          pendingInfo.style.cssText = "display:block;margin-top:3px;color:"+(noPurchase?"#f7a76d":"#f7c66d")+";font-size:10px;line-height:1.35;overflow-wrap:anywhere";
           const ageMs = Number(row.pendingAgeMs);
           const age = Number.isFinite(ageMs) ? (ageMs < 60000 ? Math.floor(ageMs/1000)+"s" : Math.floor(ageMs/60000)+"m "+Math.floor((ageMs%60000)/1000)+"s") : "—";
-          pendingInfo.textContent = String(row.pendingReason||"Pending reconciliation")+" · "+String(row.reconciliationStatus||"status unknown").replaceAll("_"," ")+(Number.isFinite(ageMs)?" · age "+age:"");
+          pendingInfo.textContent = noPurchase
+            ? String(row.pendingReason||"Candidate skipped before purchase")
+            : String(row.pendingReason||"Pending reconciliation")+" · "+String(row.reconciliationStatus||"status unknown").replaceAll("_"," ")+(Number.isFinite(ageMs)?" · age "+age:"");
           type.appendChild(pendingInfo);
         }
         const spot = document.createElement("span");
@@ -383,18 +392,20 @@ const safetyShim = `<script>
         spot.textContent = entry+" / "+exit;
         const value = document.createElement("div");
         value.style.cssText = "min-width:0;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere";
-        const buyValue = row.buyPrice !== null && row.buyPrice !== undefined && Number.isFinite(Number(row.buyPrice)) ? Number(row.buyPrice) : Number(row.stake);
+        const buyValue = row.buyPrice !== null && row.buyPrice !== undefined && Number.isFinite(Number(row.buyPrice)) ? Number(row.buyPrice) : noPurchase ? NaN : Number(row.stake);
         const buy = Number.isFinite(buyValue) ? buyValue.toFixed(2) : "—";
-        const pnl = row.profit===null||row.profit===undefined ? "Pending" : ((Number(row.profit)>=0?"+":"")+Number(row.profit).toFixed(2));
+        const pnl = noPurchase ? "Not purchased" : row.profit===null||row.profit===undefined ? "Pending" : ((Number(row.profit)>=0?"+":"")+Number(row.profit).toFixed(2));
         const buyLine = document.createElement("span");
         buyLine.style.cssText = "display:block;color:#d9e3ef";
-        buyLine.textContent = String(row.currency||"USD")+" "+buy;
+        buyLine.textContent = noPurchase ? "Purchase not sent" : String(row.currency||"USD")+" "+buy;
         const pnlLine = document.createElement("strong");
-        pnlLine.style.cssText = "display:block;margin-top:2px;color:"+(won?"#37d99a":lost?"#ff7186":"#96a5b8");
+        pnlLine.style.cssText = "display:block;margin-top:2px;color:"+(noPurchase?"#f7a76d":won?"#37d99a":lost?"#ff7186":"#96a5b8");
         pnlLine.textContent = pnl;
         const stakeLine = document.createElement("small");
         stakeLine.style.cssText = "display:block;margin-top:2px;color:#8292a7";
-        stakeLine.textContent = "Stake "+String(row.currency||"USD")+" "+(Number.isFinite(Number(row.stake))?Number(row.stake).toFixed(2):"—");
+        stakeLine.textContent = noPurchase
+          ? "Requested stake "+String(row.currency||"USD")+" "+(Number.isFinite(Number(row.stake))?Number(row.stake).toFixed(2):"—")+" · not placed"
+          : "Stake "+String(row.currency||"USD")+" "+(Number.isFinite(Number(row.stake))?Number(row.stake).toFixed(2):"—");
         value.append(buyLine,pnlLine,stakeLine);
         item.append(type,spot,value);
         ledger.appendChild(item);
