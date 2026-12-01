@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { CLOSED_POSITION_STATES, OPEN_POSITION_STATES, PUBLIC_TICK_URL, TraderChart } from "./TraderChart";
+
 type Direction = "OVER" | "UNDER";
 type Market = { symbol: string; name: string };
 type DemoOrder = {
@@ -39,7 +41,6 @@ const MARKETS: Market[] = [
   { symbol: "R_25", name: "Volatility 25 Index" },
   { symbol: "R_100", name: "Volatility 100 Index" },
 ];
-const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
 const HISTORY_SIZE = 100;
 const MIN_STAKE = 0.35;
 const MAX_STAKE = 10;
@@ -110,8 +111,13 @@ const CSS = [
   ".dtSummary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px;text-align:center}.dtSummary div{padding:10px 5px;border-radius:7px;background:#f7f8fa}.dtSummary small{display:block;color:#85919d;font-size:9px}.dtSummary strong{display:block;margin-top:5px;color:#30475b;font-size:14px;font-variant-numeric:tabular-nums}",
   ".dtTrades{margin-top:14px}.dtTradeRow{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:7px;border-top:1px solid #edf0f2;padding:10px 2px;font-size:11px}.dtTradeRow small{display:block;color:#84919e;margin-top:3px}.dtWon{color:#159c70;font-weight:800}.dtLost{color:#dc4d5b;font-weight:800}",
   ".dtFoot{margin:10px 3px;color:#94a0ac;font-size:9px;line-height:1.6}",
-  "@media(min-width:760px){.dtMain{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:14px;align-items:start}.dtHead{grid-column:1/-1}.dtMarketCard{grid-column:1}.dtTicketCard{grid-column:2;grid-row:2}.dtResultsCard{grid-column:1/-1}.dtDigits{grid-template-columns:repeat(5,minmax(54px,1fr));max-width:470px}.dtDigit{max-width:78px}.dtTradeButtons{gap:12px}.dtNav{justify-content:center}}",
+  "@media(min-width:760px){.dtMain{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:14px;align-items:start}.dtDigits{grid-template-columns:repeat(5,minmax(54px,1fr));max-width:470px}.dtDigit{max-width:78px}.dtTradeButtons{gap:12px}.dtNav{justify-content:center}}",
   "@media(max-width:420px){.dtTop{height:54px;padding:0 10px;gap:6px}.dtBrand{font-size:11px;gap:5px}.dtLogo{width:26px;height:26px}.dtMenu{padding:4px}.dtBalance{font-size:10px;gap:5px}.dtNav{height:43px;justify-content:flex-start}.dtNav a{font-size:11px;padding:0 12px}.dtMain{width:calc(100% - 18px);margin:13px auto}.dtCard{padding:12px}.dtHead h1{font-size:18px}.dtMarket{padding:9px}.dtDigits{gap:6px}.dtDigit{min-width:0}.dtSummary{gap:5px}.dtSummary strong{font-size:12px}}",
+  ".dtMain{display:grid;min-width:0;width:min(1440px,calc(100% - 28px));grid-template-areas:'head' 'market' 'ticket' 'positions' 'note'}",
+  ".dtHead{grid-area:head}.dtMarketCard{grid-area:market}.dtTicketCard{grid-area:ticket}.dtResultsCard{grid-area:positions}.dtMain>.dtFoot{grid-area:note}",
+  ".dtFilters{justify-content:flex-start;margin-top:12px}.dtFilters button{text-transform:capitalize}.dtFilters button[aria-pressed=true]{background:#102a43;color:#fff}.dtRefresh{border:1px solid #dce3e8;border-radius:6px;background:#fff;padding:7px 9px;color:#34495e;cursor:pointer}",
+  "@media(min-width:760px){.dtMain{grid-template-areas:'head head' 'market ticket' 'positions positions' 'note note'}}",
+  "@media(min-width:1180px){.dtMain{grid-template-columns:minmax(245px,.8fr) minmax(0,1.6fr) minmax(290px,1fr);grid-template-areas:'head head head' 'positions market ticket' 'note note'}.dtTradeRow{grid-template-columns:1fr 1fr}.dtTradeRow>div:last-child{grid-column:1/-1}}",
   "@media(prefers-reduced-motion:reduce){.dtDigit,.dtOpen,.dtDigit.tickFlash{animation:none!important;transition:none!important}}",
 ].join("\n");
 
@@ -123,6 +129,8 @@ export default function ManualPaperTicket() {
   const [retry, setRetry] = useState(0);
   const [status, setStatus] = useState("Connecting to public Deriv market data…");
   const [connected, setConnected] = useState(false);
+  const [prices, setPrices] = useState<number[]>([]);
+  const [positions, setPositions] = useState<"open" | "closed" | "activity">("open");
   const [price, setPrice] = useState<number | null>(null);
   const [pipSize, setPipSize] = useState(2);
   const [latestDigit, setLatestDigit] = useState<number | null>(null);
@@ -141,11 +149,12 @@ export default function ManualPaperTicket() {
     let opened = false;
     setConnected(false);
     setPrice(null);
+    setPrices([]);
     setLatestDigit(null);
     setDigitHistory([]);
     setStatus("Connecting to the live public tick feed…");
 
-    const ws = new WebSocket(WS_URL);
+    const ws = new WebSocket(PUBLIC_TICK_URL);
     const timeout = window.setTimeout(() => {
       if (mounted && !opened) {
         setStatus("Market feed connection timed out. Tap reconnect to try again.");
@@ -180,6 +189,7 @@ export default function ManualPaperTicket() {
       const digit = lastDigit(nextPrice, precision);
       if (digit === null) return;
       setPrice(nextPrice);
+      setPrices(previous => [...previous.slice(-59), nextPrice]);
       setPipSize(precision);
       setLatestDigit(digit);
       setFlashDigit(digit);
@@ -304,6 +314,9 @@ export default function ManualPaperTicket() {
   const locked = !connected || price === null || busy || demoLoading || snapshot?.enabled !== true || activeBlocksNewQuote;
   const selectedMarket = MARKETS.find(item => item.symbol === market) || MARKETS[0];
 
+  const visibleTrades = trades.filter(trade => positions === "activity" ||
+    (positions === "open" ? OPEN_POSITION_STATES : CLOSED_POSITION_STATES).includes(trade.status));
+
   return (
     <div className="digitTrader">
       <style jsx global>{CSS}</style>
@@ -312,7 +325,6 @@ export default function ManualPaperTicket() {
           <span className="dtLogo" aria-hidden="true">✦</span>
           <span>TRADE SCHEME <b>FX</b></span>
         </Link>
-        <button className="dtMenu" type="button" aria-label="Workspace menu">☰</button>
         <div className="dtBalance" aria-label="Linked Deriv Demo balance">
           <i className="dtDemoDot" />
           <span>{snapshot?.account ? `DEMO · USD ${Number(snapshot.account.balance).toFixed(2)}` : "DEMO · NOT LINKED"}</span>
@@ -320,7 +332,7 @@ export default function ManualPaperTicket() {
       </header>
 
       <nav className="dtNav" aria-label="Trading workspace">
-        <Link href="/bots">◈ Quick Bot</Link>
+        <Link href="/bot-trader">Bot Trader</Link>
         <Link href="/bulk-trader">▱ Bulk Trader</Link>
         <Link href="/manual-trader" aria-current="page">▣ Manual Trader</Link>
         <Link href="/copy-trading">◉ Copy Trading</Link>
@@ -355,6 +367,8 @@ export default function ManualPaperTicket() {
             </select>
           </div>
 
+          <TraderChart prices={prices} precision={Math.min(pipSize, 5)} status={connected ? prices.length ? "Live" : "Awaiting ticks" : "Offline"} />
+          {!connected && <button type="button" className="dtRefresh" onClick={() => setRetry(value => value + 1)}>Reconnect chart</button>}
           <div className="dtStatsLabel">
             <strong>Last digit statistics</strong>
             <span>{digitHistory.length} / {HISTORY_SIZE} observed ticks</span>
@@ -447,9 +461,9 @@ export default function ManualPaperTicket() {
           {active && <div className="dtOpen" role="status">{active.status.toUpperCase()} · {active.contract_type} {active.barrier} · age {Math.max(0, Math.floor((Date.now() - new Date(active.buy_requested_at || active.created_at).getTime()) / 1000))}s · {active.pending_reason || "Awaiting Deriv reconciliation."} · {active.reconciliation_status || "status pending"}</div>}
         </section>
 
-        <section className="dtCard dtResultsCard" aria-label="Paper session results">
+        <section className="dtCard dtResultsCard" aria-label="Demo positions">
           <div className="dtResultsHead">
-            <h2>Deriv Demo transactions</h2>
+            <h2>Demo Positions</h2>
             <button type="button" onClick={() => void refreshDemo()} disabled={busy || demoLoading}>Refresh</button>
           </div>
           <div className="dtSummary">
@@ -457,8 +471,13 @@ export default function ManualPaperTicket() {
             <div><small>Daily loss limit</small><strong>{Number(snapshot?.risk?.dailyLoss || 0).toFixed(2)} / {Number(snapshot?.risk?.dailyLossLimit || 20).toFixed(2)} USD</strong></div>
             <div><small>Confirmed trades</small><strong>{snapshot?.risk?.confirmedTrades || 0} / {snapshot?.risk?.tradeLimit || 20}</strong></div>
           </div>
+          <div className="dtResultsHead dtFilters" role="group" aria-label="Filter positions">
+            {(["open", "closed", "activity"] as const).map(view => (
+              <button type="button" key={view} aria-pressed={positions === view} onClick={() => setPositions(view)}>{view}</button>
+            ))}
+          </div>
           <div className="dtTrades">
-            {trades.length === 0 ? <p className="dtFoot">No Deriv Demo tickets recorded yet.</p> : trades.map(trade => (
+            {visibleTrades.length === 0 ? <p className="dtFoot">No {positions === "activity" ? "recent Demo activity" : positions + " positions"}.</p> : visibleTrades.map(trade => (
               <div className="dtTradeRow" key={trade.id}>
                 <div><strong>{trade.contract_type} {trade.barrier}</strong><small>{new Date(trade.created_at).toLocaleTimeString()} · {trade.market_symbol}</small></div>
                 <div>{trade.status.toUpperCase()}<small>{["quoted", "reserved", "buy_unknown", "open"].includes(trade.status) ? `age ${Math.max(0, Math.floor((Date.now() - new Date(trade.buy_requested_at || trade.created_at).getTime()) / 1000))}s · ` : ""}{trade.pending_reason || trade.reconciliation_status || ""} · {trade.reconciliation_status || "not applicable"}</small></div>
