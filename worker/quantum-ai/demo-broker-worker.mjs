@@ -487,7 +487,7 @@ async function executeCandidate(row, candidate, signal) {
         x.contract_family === contractFamily && x.currency === currency);
       cohort[item.id] = summarizeSettledDemoOrders(rows);
     }
-    const selection = selectCredibleStrategy(cohort, candidate.botId);
+    const selection = selectCredibleStrategy(cohort, candidate.botId, undefined, STRATEGIES.map(item => item.id));
     const economics = evaluateSettledQuoteEdge(selection, quote, 0);
     await updateCandidateEvent(candidateEventId, { strategy_version: strategy?.version || null,
       quote_aware_status: selection.selected ? (economics.allowed ? 'CALIBRATED_POSITIVE_EDGE' : 'CALIBRATED_NO_EDGE') : 'NOT_YET_VALIDATED',
