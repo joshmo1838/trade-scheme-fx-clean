@@ -20,8 +20,8 @@ const age=(value:string|null)=>value?Math.max(0,Date.now()-Date.parse(value)):nu
 const time=(value:string|null)=>value?new Date(value).toLocaleTimeString(): '—';
 const duration=(value:number|null)=>value===null?'—':value<1000?`${value} ms`:`${(value/1000).toFixed(1)} s`;
 
-export default function ProAIDemoWorkspace(){
- const [mode,setMode]=useState<'chooser'|'entry'|'pro'>('chooser');
+export default function ProAIDemoWorkspace({embedded=false}:{embedded?:boolean}){
+ const [mode,setMode]=useState<'chooser'|'entry'|'pro'>(embedded?'pro':'chooser');
  const [strategyId,setStrategyId]=useState(QUANTUM_AI.id);
  const [market,setMarket]=useState('R_100');
  const [stake,setStake]=useState('');
@@ -89,7 +89,7 @@ export default function ProAIDemoWorkspace(){
  const signal=researchRows.find(row=>row.bot===strategy.name);
  const scannerLabel=!scanOn?'SCANNER PAUSED':researchFresh?'RESEARCH FEED FRESH':'WAITING FOR RESEARCH';
 
- return <section className={styles.root} aria-label="Trade Scheme FX Pro AI Demo workspace">
+ return <section className={`${styles.root}${embedded?` ${styles.embedded}`:''}`} aria-label="Trade Scheme FX Pro AI workspace">
   {errorPopup&&<div className={styles.errorScrim} role="alertdialog" aria-modal="true" aria-labelledby="pro-ai-error-title" aria-describedby="pro-ai-error-detail"><div className={styles.errorPopup}><span>DERIV DEMO · ERROR</span><h3 id="pro-ai-error-title">Trading needs attention</h3><p id="pro-ai-error-detail">{errorPopup}</p><button type="button" autoFocus onClick={()=>setErrorPopup(null)}>Close</button></div></div>}
   <header className={styles.top}><div><small>TRADE SCHEME FX · AI SCANNER</small><h2>{mode==='pro'?'Pro AI':'AI Scanner'}</h2></div><span className={styles.demoTag}>DERIV DEMO · VIRTUAL USD ONLY</span></header>
 

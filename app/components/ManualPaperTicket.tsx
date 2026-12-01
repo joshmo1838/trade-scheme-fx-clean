@@ -112,11 +112,44 @@ const CSS = [
   ".dtFoot{margin:10px 3px;color:#94a0ac;font-size:9px;line-height:1.6}",
   "@media(min-width:760px){.dtMain{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:14px;align-items:start}.dtHead{grid-column:1/-1}.dtMarketCard{grid-column:1}.dtTicketCard{grid-column:2;grid-row:2}.dtResultsCard{grid-column:1/-1}.dtDigits{grid-template-columns:repeat(5,minmax(54px,1fr));max-width:470px}.dtDigit{max-width:78px}.dtTradeButtons{gap:12px}.dtNav{justify-content:center}}",
   "@media(max-width:420px){.dtTop{height:54px;padding:0 10px;gap:6px}.dtBrand{font-size:11px;gap:5px}.dtLogo{width:26px;height:26px}.dtMenu{padding:4px}.dtBalance{font-size:10px;gap:5px}.dtNav{height:43px;justify-content:flex-start}.dtNav a{font-size:11px;padding:0 12px}.dtMain{width:calc(100% - 18px);margin:13px auto}.dtCard{padding:12px}.dtHead h1{font-size:18px}.dtMarket{padding:9px}.dtDigits{gap:6px}.dtDigit{min-width:0}.dtSummary{gap:5px}.dtSummary strong{font-size:12px}}",
+  ".digitTrader.embedded{min-height:0;background:transparent;color:#e8f2ff;padding:0;font-family:Arial,Helvetica,sans-serif}",
+  ".digitTrader.embedded .dtMain{width:100%;margin:0;gap:12px}",
+  ".digitTrader.embedded .dtHead{display:none}",
+  ".digitTrader.embedded .dtCard{background:linear-gradient(145deg,#101d2e,#0a1524);border-color:#2a405b;border-radius:12px;box-shadow:0 12px 32px #0004;color:#e8f2ff}",
+  ".digitTrader.embedded .dtMarket{background:#091421;border-color:#283d56;color:#e8f2ff}",
+  ".digitTrader.embedded .dtMarketName strong,.digitTrader.embedded .dtSectionTitle,.digitTrader.embedded .dtResultsHead h2{color:#f3f8ff}",
+  ".digitTrader.embedded .dtMarketName small,.digitTrader.embedded .dtFoot,.digitTrader.embedded .dtStatsLabel span{color:#93a8bf}",
+  ".digitTrader.embedded .dtDigit{background:#0c1929;border-color:#263c55;color:#e2edfa}",
+  ".digitTrader.embedded .dtDigit.selected{background:#142742;border-color:#33dce7;box-shadow:0 0 0 3px #0a5362}",
+  ".digitTrader.embedded .dtDigit.selected small{color:#cae4f8}",
+  ".digitTrader.embedded .dtTradeType,.digitTrader.embedded .dtControl{background:#091421;border-color:#283d56;color:#c5d5e8}",
+  ".digitTrader.embedded .dtDirectionTabs button,.digitTrader.embedded .dtResultsHead button{background:#102137;border-color:#2d4a63;color:#b9cee2}",
+  ".digitTrader.embedded .dtDirectionTabs button.active{background:#083d3d;border-color:#28d9c4;color:#8dffe6}",
+  ".digitTrader.embedded .dtControl strong{color:#f1f7ff}",
+  ".digitTrader.embedded .dtControl input{background:transparent;color:#f1f7ff}",
+  ".digitTrader.embedded .dtSummary div,.digitTrader.embedded .dtTradeRow{background:#0a1727;border-color:#21374f}",
+  ".digitTrader.embedded .dtSummary strong,.digitTrader.embedded .dtTradeRow{color:#dceafa}",
+  ".digitTrader.embedded .dtQuote{background:#0b1a2a;border-color:#31516d;color:#d8e8f5}",
+  ".digitTrader.embedded .dtQuoteGrid span{background:#10243a}",
+  ".digitTrader.embedded .dtOpen{background:#0a2630;border-color:#1d5962;color:#d4f7f2}",
+  ".digitTrader.embedded .dtDemoUnavailable{background:#321923;border-color:#82424d;color:#ffdadd}",
+  ".digitTrader.embedded .dtMarketCard{grid-column:2;grid-row:1}",
+  ".digitTrader.embedded .dtTicketCard{grid-column:3;grid-row:1}",
+  ".digitTrader.embedded .dtResultsCard{grid-column:1;grid-row:1}",
+  ".dtPriceChart{height:170px;margin:10px 0 16px;position:relative;overflow:hidden;border:1px solid #223b55;border-radius:9px;background:linear-gradient(180deg,#071321,#0a1b2b)}",
+  ".dtPriceChart:before{content:'';position:absolute;inset:0;background-image:linear-gradient(#72a8d014 1px,transparent 1px),linear-gradient(90deg,#72a8d014 1px,transparent 1px);background-size:100% 25%,12.5% 100%}",
+  ".dtPriceChart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}",
+  ".dtPriceChart polyline{fill:none;stroke:#f5fbff;stroke-width:2.3;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 4px #5ceaff88)}",
+  ".dtPriceChart .dtChartGuide{stroke:#23d7bf;stroke-width:1;stroke-dasharray:4 5;opacity:.7}",
+  ".dtChartLabel{position:absolute;left:10px;top:8px;z-index:2;color:#9bb2c9;font-size:10px}",
+  ".dtChartPrice{position:absolute;right:8px;top:8px;z-index:2;color:#ecfaff;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}",
+  "@media(max-width:900px){.digitTrader.embedded .dtMain{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,.85fr)}.digitTrader.embedded .dtMarketCard{grid-column:1;grid-row:1}.digitTrader.embedded .dtTicketCard{grid-column:2;grid-row:1}.digitTrader.embedded .dtResultsCard{grid-column:1/-1;grid-row:2}}",
+  "@media(max-width:620px){.digitTrader.embedded .dtMain{display:flex;flex-direction:column}.digitTrader.embedded .dtCard{margin-bottom:10px}.digitTrader.embedded .dtMarketCard{order:1}.digitTrader.embedded .dtTicketCard{order:2}.digitTrader.embedded .dtResultsCard{order:3}.dtPriceChart{height:145px}}",
   "@media(prefers-reduced-motion:reduce){.dtDigit,.dtOpen,.dtDigit.tickFlash{animation:none!important;transition:none!important}}",
 ].join("\n");
 
-export default function ManualPaperTicket() {
-  const [market, setMarket] = useState("1HZ25V");
+export default function ManualPaperTicket({ embedded = false }: { embedded?: boolean }) {
+  const [market, setMarket] = useState("1HZ100V");
   const [stakeText, setStakeText] = useState("2");
   const [barrier, setBarrier] = useState(8);
   const [direction, setDirection] = useState<Direction>("OVER");
@@ -128,6 +161,7 @@ export default function ManualPaperTicket() {
   const [latestDigit, setLatestDigit] = useState<number | null>(null);
   const [flashDigit, setFlashDigit] = useState<number | null>(null);
   const [digitHistory, setDigitHistory] = useState<number[]>([]);
+  const [priceHistory, setPriceHistory] = useState<number[]>([]);
   const [snapshot, setSnapshot] = useState<DemoSnapshot | null>(null);
   const [demoLoading, setDemoLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -180,6 +214,7 @@ export default function ManualPaperTicket() {
       const digit = lastDigit(nextPrice, precision);
       if (digit === null) return;
       setPrice(nextPrice);
+      setPriceHistory(previous => [...previous, nextPrice].slice(-72));
       setPipSize(precision);
       setLatestDigit(digit);
       setFlashDigit(digit);
@@ -303,11 +338,18 @@ export default function ManualPaperTicket() {
   const activeBlocksNewQuote = Boolean(active && active.status !== "quoted");
   const locked = !connected || price === null || busy || demoLoading || snapshot?.enabled !== true || activeBlocksNewQuote;
   const selectedMarket = MARKETS.find(item => item.symbol === market) || MARKETS[0];
+  const chartPoints = useMemo(() => {
+    if (priceHistory.length < 2) return "";
+    const low = Math.min(...priceHistory);
+    const high = Math.max(...priceHistory);
+    const span = high - low || Math.max(Math.abs(low) * 0.00001, 0.0001);
+    return priceHistory.map((value, index) => `${(index / (priceHistory.length - 1)) * 100},${92 - ((value - low) / span) * 78}`).join(" ");
+  }, [priceHistory]);
 
   return (
-    <div className="digitTrader">
+    <div className={`digitTrader${embedded ? " embedded" : ""}`}>
       <style jsx global>{CSS}</style>
-      <header className="dtTop">
+      {!embedded && <header className="dtTop">
         <Link className="dtBrand" href="/" aria-label="Trade Scheme FX home">
           <span className="dtLogo" aria-hidden="true">✦</span>
           <span>TRADE SCHEME <b>FX</b></span>
@@ -317,14 +359,14 @@ export default function ManualPaperTicket() {
           <i className="dtDemoDot" />
           <span>{snapshot?.account ? `DEMO · USD ${Number(snapshot.account.balance).toFixed(2)}` : "DEMO · NOT LINKED"}</span>
         </div>
-      </header>
+      </header>}
 
-      <nav className="dtNav" aria-label="Trading workspace">
+      {!embedded && <nav className="dtNav" aria-label="Trading workspace">
         <Link href="/bots">◈ Quick Bot</Link>
         <Link href="/bulk-trader">▱ Bulk Trader</Link>
         <Link href="/manual-trader" aria-current="page">▣ Manual Trader</Link>
         <Link href="/copy-trading">◉ Copy Trading</Link>
-      </nav>
+      </nav>}
 
       <main className="dtMain">
         <div className="dtHead">
@@ -353,6 +395,15 @@ export default function ManualPaperTicket() {
             >
               {MARKETS.map(item => <option key={item.symbol} value={item.symbol}>{item.name}</option>)}
             </select>
+          </div>
+
+          <div className="dtPriceChart" role="img" aria-label={connected ? `${selectedMarket.name} live price chart` : "Waiting for live market prices"}>
+            <span className="dtChartLabel">LIVE DERIV MARKET · {selectedMarket.symbol}</span>
+            <span className="dtChartPrice">{formatPrice(price, pipSize)}</span>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <line className="dtChartGuide" x1="0" x2="100" y1="55" y2="55"/>
+              {chartPoints && <polyline points={chartPoints}/>}
+            </svg>
           </div>
 
           <div className="dtStatsLabel">
