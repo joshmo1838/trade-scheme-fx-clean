@@ -11,7 +11,7 @@ function ticks(evenIndices) {
 
 test('aligned fast and medium flow lowers the calibration gate and allows an exploratory Demo candidate', () => {
   const history = ticks(index => index < 150 ? index % 2 === 0 : index % 5 !== 0);
-  const signal = { kind: 'EVEN', sampleSize: 300, historicalPercent: history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / 3 };
+  const signal = { kind: 'EVEN', sampleSize: 300, historicalPercent: history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / 300 * 100 };
   const result = evaluateAdaptiveDemoFlow(history, signal);
   assert.equal(result.mode, 'EXPLORATORY_DEMO_CALIBRATION');
   assert.equal(result.threshold, 0.505);
@@ -22,7 +22,7 @@ test('aligned fast and medium flow lowers the calibration gate and allows an exp
 
 test('weak or opposing short-window flow raises the threshold and blocks the candidate', () => {
   const history = ticks(index => index < 240 ? index % 2 === 0 : index % 5 === 0);
-  const evenRate = history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / 3;
+  const evenRate = history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / 300 * 100;
   const result = evaluateAdaptiveDemoFlow(history, { kind: 'EVEN', sampleSize: 300, historicalPercent: evenRate });
   assert.equal(result.allowed, false);
   assert.equal(result.threshold, 0.54);
