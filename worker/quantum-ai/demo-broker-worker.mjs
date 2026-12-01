@@ -126,23 +126,31 @@ async function activeOrderState() {
   const buyUnknown = rows.filter(x => x.status === 'buy_unknown').length;
   return { open, reserved, buyUnknown, foreignActive: demo.count + legacy.count, total: quantum.count + demo.count + legacy.count };
 }
-async function cancelUnattemptedReservation(orderId) {
+async function closeUnattemptedOrder(orderId, status = 'cancelled') {
+  if (!['cancelled', 'expired', 'rejected'].includes(status)) throw Error('Invalid unattempted Demo order terminal status.');
   const { data, error } = await db.from('quantum_demo_bot_orders')
-    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-    .eq('id', orderId).eq('status', 'reserved').is('buy_requested_at', null).select('id').maybeSingle();
-  if (error || !data?.id) throw Error('Expired entry reservation could not be safely released.');
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', orderId).in('status', ['quoted', 'reserved']).is('buy_requested_at', null).select('id').maybeSingle();
+  if (error || !data?.id) throw Error('Unattempted Demo quote could not be safely closed.');
 }
 async function cancelUnattemptedReservations() {
+  const nowIso = new Date().toISOString();
+  const { data: expiredQuotes, error: expiryError } = await db.from('quantum_demo_bot_orders')
+    .update({ status: 'expired', updated_at: nowIso })
+    .eq('user_id', USER).eq('status', 'quoted').is('buy_requested_at', null)
+    .lte('quote_expires_at', nowIso).select('id');
+  if (expiryError) throw Error('Expired Demo quotes could not be closed safely.');
   const { data: rows, error } = await db.from('quantum_demo_bot_orders')
     .select('id')
     .eq('user_id', USER)
     .eq('status', 'reserved')
     .is('buy_requested_at', null)
-    .limit(20);
+    .limit(100);
   if (error) throw Error('Unattempted Demo reservations could not be checked safely.');
-  for (const row of rows || []) await cancelUnattemptedReservation(row.id);
-  if (rows?.length) log('Released unattempted Demo reservations', String(rows.length));
-  return rows?.length || 0;
+  for (const row of rows || []) await closeUnattemptedOrder(row.id, 'cancelled');
+  const closedCount = (expiredQuotes?.length || 0) + (rows?.length || 0);
+  if (closedCount) log('Closed expired quotes and released unattempted reservations', String(closedCount));
+  return closedCount;
 }
 async function recordProblem(reason) { lastError = reason; await db.from('quantum_demo_bot_control').update({ last_error: reason.slice(0,180), updated_at: new Date().toISOString() }).eq('user_id', USER); }
 async function recordNoEntry(code) {
@@ -490,14 +498,14 @@ async function executeCandidate(row, candidate, signal) {
     if (error || !created?.id) throw Error('Could not persist Demo proposal reservation.'); orderId = created.id;
     await updateCandidateEvent(candidateEventId, { order_id: orderId });
     const reserve = await rpc('quantum_demo_reserve', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
-    if (reserve?.allowed !== true) { orderId = null; await skipCandidate('ORDER_RESERVATION_REFUSED: ' + String(reserve?.code || 'UNKNOWN')); return; }
+    if (reserve?.allowed !== true) { await closeUnattemptedOrder(orderId, 'rejected'); orderId = null; await skipCandidate('ORDER_RESERVATION_REFUSED: ' + String(reserve?.code || 'UNKNOWN')); return; }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
-      await cancelUnattemptedReservation(orderId); orderId = null;
+      await closeUnattemptedOrder(orderId, 'expired'); orderId = null;
       await skipCandidate('ENTRY_WINDOW_EXPIRED'); return;
     }
     const owned = await acquireLease(row); const orderStateAtPurchase = await activeOrderState();
     if (!owned) {
-      await cancelUnattemptedReservation(orderId); orderId = null;
+      await closeUnattemptedOrder(orderId, 'cancelled'); orderId = null;
       closeFeed(); closeTrading(); control = null;
       log('Run lease changed before purchase; unattempted reservation released.');
       return;
@@ -519,7 +527,7 @@ async function executeCandidate(row, candidate, signal) {
       throw Error('Final Demo purchase gate failed or quote expired.');
     }
     if (!isWithinEntryWindow(candidate.tickEpoch, Date.now())) {
-      await cancelUnattemptedReservation(orderId); orderId = null;
+      await closeUnattemptedOrder(orderId, 'expired'); orderId = null;
       await skipCandidate('ENTRY_WINDOW_EXPIRED'); return;
     }
     const marker = await rpc('quantum_demo_mark_attempt', { p_user_id: USER, p_order_id: orderId, p_version: row.control_version });
@@ -553,10 +561,9 @@ async function executeCandidate(row, candidate, signal) {
       return;
     }
     if (orderId && !marked) {
-      const { error: releaseError } = await db.from('quantum_demo_bot_orders')
-        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-        .eq('id', orderId).in('status', ['quoted', 'reserved']).is('buy_requested_at', null);
-      if (releaseError) log('Unattempted reservation remains for safe reconciliation', orderId);
+      const terminalStatus = /quote expired/i.test(reason) ? 'expired' : 'cancelled';
+      try { await closeUnattemptedOrder(orderId, terminalStatus); }
+      catch { log('Unattempted quote remains for safe reconciliation', orderId); }
     }
     await stopRun(marked || sentBuy ? 'Purchase outcome uncertain; reconcile Deriv contract before restarting.' : reason);
   } finally { busy = false; }
