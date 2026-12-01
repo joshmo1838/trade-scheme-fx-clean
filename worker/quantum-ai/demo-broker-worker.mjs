@@ -594,6 +594,10 @@ function startFeed() {
         catch { scheduleFeedRetry(ws, 'Selected market feed keepalive failed; retry scheduled.'); }
       }, 25_000);
       log('Market data subscription opened', subscribedMarket);
+      if (lastError === 'Market data paused; retry scheduled.') {
+        lastError = '';
+        void db.from('quantum_demo_bot_control').update({ last_error: null, updated_at: new Date().toISOString() }).eq('user_id', USER);
+      }
     }
     catch { scheduleFeedRetry(ws, 'Selected market feed subscription could not be sent; retry scheduled.'); }
   };
