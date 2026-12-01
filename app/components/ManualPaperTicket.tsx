@@ -293,49 +293,6 @@ export default function ManualPaperTicket() {
     } finally { setBusy(false); }
   }
 
-  function openPaper(nextDirection: Direction) {
-    const stake = Number(stakeText);
-    if (!connected || lastPrice.current === null || lastDigitRef.current === null || position.current !== null) {
-      setStatus("Wait for a current tick and an available paper ticket.");
-      return;
-    }
-    if (!Number.isFinite(stake) || stake < MIN_STAKE || stake > MAX_STAKE) {
-      setStatus("Choose a paper stake between 0.35 and 10 USD.");
-      return;
-    }
-    if (risk.current.losses + stake > MAX_SESSION_LOSS || risk.current.trades >= MAX_SESSION_TRADES) {
-      setStatus("Paper session guardrail reached. Reset the practice session to continue.");
-      return;
-    }
-    const opened: PaperPosition = {
-      id: nextId.current++,
-      market,
-      direction: nextDirection,
-      barrier,
-      stake,
-      entry: lastPrice.current,
-      entryDigit: lastDigitRef.current,
-      ticksRemaining: 1,
-      createdAt: Date.now(),
-    };
-    position.current = opened;
-    setActive(opened);
-    setStatus(
-      "Paper " + nextDirection + " ticket opened · waiting for the next tick. " +
-      "No Deriv purchase was sent.",
-    );
-  }
-
-  function resetSession() {
-    if (position.current) {
-      setStatus("Wait for the open paper ticket to settle before resetting.");
-      return;
-    }
-    risk.current = { losses: 0, trades: 0 };
-    setTrades([]);
-    setStatus("Paper session reset. This did not affect any Deriv account.");
-  }
-
   const counts = useMemo(() => Array.from({ length: 10 }, (_, digit) =>
     digitHistory.filter(value => value === digit).length,
   ), [digitHistory]);
@@ -482,6 +439,7 @@ export default function ManualPaperTicket() {
               <span>Adaptive flow<br /><b>{quotePreview.gate.allowed ? "Open" : "Blocked"}</b></span>
               <span>Settled evidence<br /><b>{quotePreview.edge.sampleSize ?? 0} observations</b></span>
             </div>
+            {Number.isFinite(quotePreview.gate.shortRate) && <div>Adaptive flow now: short {((quotePreview.gate.shortRate || 0) * 100).toFixed(1)}% · medium {((quotePreview.gate.mediumRate || 0) * 100).toFixed(1)}% · 300 tick {((quotePreview.gate.longRate || 0) * 100).toFixed(1)}% · changing threshold {((quotePreview.gate.threshold || 0) * 100).toFixed(1)}%.</div>}
             {!quotePreview.purchaseEnabled && <div className="dtQuoteBlocked">{quotePreview.edge.status || quotePreview.reason || "Entry checks did not authorize a purchase."} · no purchase sent</div>}
             <p>{quotePreview.quote.longcode}</p>
             {quotePreview.purchaseEnabled && <button type="button" className="dtConfirm" disabled={busy || !active || active.id !== quotePreview.orderId || active.status !== "quoted"} onClick={() => void confirmPurchase()}>Confirm ${quotePreview.quote.stake.toFixed(2)} Demo purchase</button>}
