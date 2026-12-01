@@ -48,9 +48,7 @@ export async function GET() {
           typeof (item as ActiveSymbol).underlying_symbol === "string" &&
           typeof (item as ActiveSymbol).underlying_symbol_name === "string" &&
           typeof (item as ActiveSymbol).market === "string" &&
-          typeof (item as ActiveSymbol).submarket === "string" &&
-          (item as { exchange_is_open?: number }).exchange_is_open === 1 &&
-          (item as { is_trading_suspended?: number }).is_trading_suspended === 0
+          typeof (item as ActiveSymbol).submarket === "string"
         );
         finish(undefined, clean);
       });
