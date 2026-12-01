@@ -36,7 +36,7 @@ export default function ProAIDemoWorkspace(){
  const [snapshot,setSnapshot]=useState<{updated_at:string;payload:Record<string,unknown>}|null>(null);
  const [errorPopup,setErrorPopup]=useState<string|null>(null);
  const notifiedError=useRef('');
- const showError=(detail:string)=>{const clean=detail.trim();if(clean&&clean!==notifiedError.current){notifiedError.current=clean;setErrorPopup(clean);}};
+ const showError=(detail:string)=>{const clean=detail.trim();if(/^No entry:/i.test(clean)){notifiedError.current='';setErrorPopup(null);return;}if(clean&&clean!==notifiedError.current){notifiedError.current=clean;setErrorPopup(clean);}};
  const [db]=useState(()=>createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!));
  const strategy=useMemo(()=>STRATEGIES.find(item=>item.id===strategyId)||QUANTUM_AI,[strategyId]);
  const contract=useMemo(()=>contractFor(strategy.model),[strategy.model]);
