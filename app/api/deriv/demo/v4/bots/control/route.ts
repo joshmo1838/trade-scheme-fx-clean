@@ -57,8 +57,17 @@ export async function GET(request:NextRequest){
    .order('created_at',{ascending:false}).limit(100):null;
   if(candidateEvents?.error){console.error('[quantum-demo-control] candidate journal query failed',{code:candidateEvents.error.code||'unknown',message:candidateEvents.error.message.slice(0,240)});return denied('QUANTUM_DEMO_CANDIDATE_JOURNAL_UNAVAILABLE',503);}
   let demoCurrency:string|null=null;
-  if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'){
-   try{const verified=await getDerivDemoContext();if(verified.user.id===userId&&verified.account.account_type==='demo'&&['USD','AUD'].includes(verified.account.currency))demoCurrency=verified.account.currency;}catch{}
+  let demoUsdBalance:number|null=null;
+  const includeBalance=request.nextUrl.searchParams.get('includeDemoBalance')==='1';
+  if(request.nextUrl.searchParams.get('includeDemoCurrency')==='1'||includeBalance){
+   try{
+    const verified=await getDerivDemoContext();
+    if(verified.user.id===userId&&verified.account.account_type==='demo'){
+     if(['USD','AUD'].includes(verified.account.currency))demoCurrency=verified.account.currency;
+     const balance=Number(verified.account.balance);
+     if(includeBalance&&demoCurrency==='USD'&&Number.isFinite(balance)&&balance>=0)demoUsdBalance=balance;
+    }
+   }catch{}
   }
   const rows=orders?.data||[];
   const completed=rows.filter(x=>['won','lost','sold'].includes(x.status));
@@ -113,7 +122,7 @@ export async function GET(request:NextRequest){
   const activity=[...orderActivity,...skippedActivity].sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()).slice(0,100);
   return NextResponse.json({ok:true,mode:'virtual-deriv-demo-only',botCount:STRATEGIES.length,
    run:data?{desiredState:data.mode,observedState:workerConnected?'running':'stopped-or-disconnected',version:Number(data.control_version),accountId:data.account_id,botId:data.bot_id,stake:Number(data.stake),sessionStopLoss:Number(data.session_stop_loss),sessionTakeProfit:Number(data.session_take_profit),marketCategory:data.market_category,marketSymbol:data.market_symbol,contractFamily:data.contract_family,multiplier:Number(data.multiplier),martingaleMultiplier:Number(data.trade_plan?.martingaleMultiplier||1),perTradeStopLoss:Number(data.per_trade_stop_loss),perTradeTakeProfit:Number(data.per_trade_take_profit),workerConnected,progress,activity,lastError:data.last_error,restartCooldownSeconds:data.mode==='stopped'&&data.stopped_at?Math.max(0,Math.ceil((new Date(data.stopped_at).getTime()+30_000-now)/1000)):0,updatedAt:data.updated_at}:null,
-   controlsEnabled:flagsOn(),realMoneySupported:false,demoCurrency,
+   controlsEnabled:flagsOn(),realMoneySupported:false,demoCurrency,...(includeBalance?{demoUsdBalance}:{}),
    message:workerConnected?'Current 4.0 Demo worker lease is fresh; contract IDs and settlements are read from the server order ledger.':'No current 4.0 Demo worker lease is attached.'
   },{headers:noStore});
  }catch{return denied('QUANTUM_DEMO_STATUS_UNAVAILABLE',503);}

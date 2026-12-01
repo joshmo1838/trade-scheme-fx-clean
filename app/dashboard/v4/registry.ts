@@ -12,7 +12,7 @@ export const moduleTargets = {
   'Analysis Tools': {href:'/ai-scanner',title:'Market Scanner',detail:'Inspect public ticks and transparent technical indicators.',state:'research'},
   'Hedging Tool': {href:'/hedging',title:'Hedge Scenario Planner',detail:'Model paired exposure without broker execution.',state:'research'},
   'Auto AI': {href:'/bot-library/golden-rule',title:'Golden Rule Research',detail:'Research tools are clear; start a new bot in Deriv Blockly.',state:'research'},
-  'Manual Trader': {href:'/manual-trader',title:'Manual Paper Ticket',detail:'Practice decisions against public ticks; this page does not buy contracts.',state:'research'},
+  'Manual Trader': {href:'/manual-trader',title:'Manual Trader',detail:'Review public ticks and request a guarded Deriv Demo Digit Over/Under purchase.',state:'research'},
   'Premium AI Bots': {href:'/dashboard',title:'Trade Scheme FX 4.0 Strategy Bots',detail:'Browse the current 16 research strategies and open a read-only reference in Deriv Blockly.',state:'research'},
   'Apex Bot': {href:'/strategy-lab',title:'Strategy Lab',detail:'Run strict indicator research and paper forward tests.',state:'research'},
   'Quick Bot': {href:'/backtest',title:'Backtest Lab',detail:'Test historical data with chronological holdout analysis.',state:'research'},

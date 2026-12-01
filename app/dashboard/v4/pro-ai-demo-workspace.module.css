@@ -122,3 +122,37 @@
 @keyframes choiceSweep{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @media(max-width:700px){.chooserStage{min-height:500px}.choiceGrid{margin:12px auto;padding:0 6px}.marketCandles{inset:30% 1% 12%;gap:4px}.marketCandles i{width:5px}}
 @media(prefers-reduced-motion:reduce){.marketWave,.marketWaveTwo,.marketCandles i,.entryChoice,.proChoice,.choiceRadar,.choiceRadar:before,.choiceRadar:after,.choiceRadar i,.choiceSweep{animation:none!important;transition:none!important}}
+
+.root[data-trader="true"] .columns {
+  grid-template-areas: "positions chart settings";
+  grid-template-columns: minmax(220px, .75fr) minmax(0, 1.6fr) minmax(270px, 1fr);
+  align-items: start;
+}
+.root[data-trader="true"] .ledger { grid-area: positions; }
+.root[data-trader="true"] .scanner { grid-area: chart; }
+.root[data-trader="true"] .settings { grid-area: settings; }
+.root[data-trader="true"] .back { text-decoration: none; }
+.root[data-trader="true"] .sectionTitle > span { display: none; }
+.positionFilters { display: flex; gap: 6px; margin: 10px 0; }
+.positionFilters button {
+  color: #e2ebf7;
+  background: #15243b;
+  border: 1px solid #354864;
+  border-radius: 6px;
+  padding: 6px 8px;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.positionFilters button[aria-pressed="true"] { background: #27685f; border-color: #64cbbb; }
+@media (max-width: 970px) {
+  .root[data-trader="true"] .columns {
+    grid-template-areas: "chart settings" "positions positions";
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .root[data-trader="true"] .columns {
+    grid-template-areas: "chart" "settings" "positions";
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
