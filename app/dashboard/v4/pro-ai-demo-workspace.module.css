@@ -57,6 +57,34 @@
 .errorPopup p{margin:0 0 18px;padding:11px;border:1px solid #6d3444;border-radius:8px;background:#160f1a;color:#ffdce2;font-size:13px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
 .errorPopup button{min-height:40px;width:100%;border:1px solid #f0748b;border-radius:8px;background:#85283d;color:#fff;font-weight:800;cursor:pointer}
 
+/* Robot-led scan scene based on the supplied recording. */
+.scanner{position:relative;overflow:hidden}
+.scanner>*:not(.robotStage){position:relative;z-index:1}
+.robotStage{position:absolute;z-index:0;inset:42px 0 auto;height:300px;display:grid;place-items:center;overflow:hidden;pointer-events:none;opacity:.72;mask-image:linear-gradient(180deg,#000 25%,#000b 65%,transparent 100%)}
+.robotStage svg{height:286px;width:230px;overflow:visible;filter:drop-shadow(0 0 15px #28dff055);animation:robotIdle 4.8s ease-in-out infinite}
+.robotHead,.robotFace{fill:url(#robotShell);stroke:#237895;stroke-width:2}
+.robotFace{fill:#071321;stroke:#3aa9c2;stroke-width:1.5}
+.robotAntenna,.robotEar,.robotNeck,.robotShoulder{fill:none;stroke:#2c8199;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.robotAntenna{stroke:url(#robotGlow);stroke-width:2}
+.robotBrow,.robotNose,.robotMouth{fill:none;stroke:#57869a;stroke-width:2;stroke-linecap:round}
+.robotEye{fill:none;stroke:url(#robotGlow);stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 0 7px #58f5ff);animation:robotEyes 2.2s ease-in-out infinite}
+.robotMouth{stroke:#27bed2;stroke-width:2.5}
+.robotEar{stroke:#31d5e4;stroke-width:3;filter:drop-shadow(0 0 6px #22d9ee)}
+.robotNeck{stroke:#31677f;stroke-width:7}
+.robotShoulder{stroke:#24627c;stroke-width:5}
+.robotCore{fill:#0b536b;stroke:#57fff1;stroke-width:2;filter:drop-shadow(0 0 8px #37f6eb);animation:robotCore 2.4s ease-in-out infinite}
+.robotSweep{position:absolute;left:12%;right:12%;top:38%;height:2px;background:linear-gradient(90deg,transparent,#4bfff2,#d9fff8,#46aaff,transparent);box-shadow:0 0 16px 4px #22eaff70;animation:robotSweep 3.3s ease-in-out infinite}
+.robotLabel{position:absolute;bottom:19px;color:#68e8f3;font-size:7px;font-weight:900;letter-spacing:.16em;text-shadow:0 0 8px #28dcf0}
+.robotStage[data-mode="trading"]{opacity:.92}
+.robotStage[data-mode="trading"] .robotEye{stroke:#72ffc4;filter:drop-shadow(0 0 9px #42ffb5)}
+.robotStage[data-mode="trading"] .robotCore{fill:#0c715f;stroke:#73ffd1}
+@keyframes robotIdle{0%,100%{transform:translateY(3px)}50%{transform:translateY(-4px)}}
+@keyframes robotEyes{0%,42%,48%,100%{opacity:.72}45%{opacity:1;stroke-width:7}}
+@keyframes robotCore{50%{opacity:.55;filter:drop-shadow(0 0 15px #37f6eb);transform:scale(1.12);transform-origin:120px 224px}}
+@keyframes robotSweep{0%,100%{transform:translateY(-48px);opacity:.18}50%{transform:translateY(80px);opacity:.88}}
+@media(max-width:700px){.robotStage{inset:40px 0 auto;height:250px;opacity:.58}.robotStage svg{height:245px;width:196px}.robotSweep{top:34%}.robotLabel{bottom:12px}}
+@media(prefers-reduced-motion:reduce){.robotStage svg,.robotEye,.robotCore,.robotSweep{animation:none!important}}
+
 /* Animated market stage for the scanner and Pro AI chooser. */
 .chooserStage{position:relative;isolation:isolate;display:grid;place-items:center;min-height:390px;margin:20px 0 6px;overflow:hidden;border:1px solid #163d5b;border-radius:16px;background:#030b18}
 .marketBackdrop{position:absolute;z-index:0;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 68%,#0a1d38 0%,#050b17 66%,#080d1d 100%)}
