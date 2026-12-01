@@ -5,24 +5,31 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 type Direction = "OVER" | "UNDER";
 type Market = { symbol: string; name: string };
-type PaperPosition = {
-  id: number;
-  market: string;
-  direction: Direction;
-  barrier: number;
+type DemoOrder = {
+  id: string;
+  market_symbol: string;
+  contract_type: string;
+  barrier: string;
   stake: number;
-  entry: number;
-  entryDigit: number;
-  ticksRemaining: number;
-  createdAt: number;
+  status: string;
+  ask_price: number | null;
+  payout: number | null;
+  profit: number | null;
+  pending_reason: string | null;
+  reconciliation_status: string | null;
+  created_at: string;
+  buy_requested_at: string | null;
+  settled_at: string | null;
 };
-type PaperResult = PaperPosition & {
-  exit: number;
-  exitDigit: number;
-  profit: number;
-  won: boolean;
-  closedAt: number;
+type QuotePreview = {
+  orderId: string;
+  purchaseEnabled: boolean;
+  quote: { marketSymbol: string; contractType: string; barrier: number; duration: number; durationUnit: string; stake: number; askPrice: number; payout: number; longcode: string; expiresAt: string };
+  gate: { allowed?: boolean; code?: string | null; shortRate?: number; mediumRate?: number; longRate?: number; threshold?: number };
+  edge: { allowed?: boolean; status?: string; reason?: string; sampleSize?: number; winRate?: number | null; wilsonLower?: number | null; wilsonUpper?: number | null };
+  reason?: string | null;
 };
+type DemoSnapshot = { enabled?: boolean; account?: { balance: number; currency: string; accountType: string }; risk?: { dailyLoss: number; dailyLossLimit: number; confirmedTrades: number; tradeLimit: number }; activeOrder?: DemoOrder | null; orders?: DemoOrder[]; error?: string; code?: string; reason?: string };
 
 const MARKETS: Market[] = [
   { symbol: "1HZ25V", name: "Volatility 25 (1s) Index" },
@@ -33,8 +40,6 @@ const MARKETS: Market[] = [
   { symbol: "R_100", name: "Volatility 100 Index" },
 ];
 const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
-const MAX_SESSION_LOSS = 20;
-const MAX_SESSION_TRADES = 20;
 const HISTORY_SIZE = 100;
 const MIN_STAKE = 0.35;
 const MAX_STAKE = 10;
@@ -98,6 +103,7 @@ const CSS = [
   ".dtTradeButton:hover:not(:disabled){filter:brightness(1.04);transform:translateY(-1px)}.dtTradeButton:disabled{opacity:.47;cursor:not-allowed}",
   ".dtTradeButton.over{background:#4bbca8}.dtTradeButton.under{background:#e74f57}.dtTradeButton strong{display:block;font-size:14px}.dtTradeButton small{display:block;margin-top:5px;font-size:10px;opacity:.92}",
   ".dtNoBuy{margin-top:12px;border-left:3px solid #efc845;background:#fff9df;padding:9px 10px;border-radius:4px;color:#76601e;font-size:10px;line-height:1.5}",
+  ".dtQuote{margin-top:12px;padding:12px;border:1px solid #cbdce9;border-radius:9px;background:#f4f9fc;color:#30495e;font-size:11px;line-height:1.5}.dtQuote strong{font-size:12px}.dtQuoteGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}.dtQuoteGrid span{padding:7px;border-radius:6px;background:#fff}.dtConfirm{width:100%;border:0;border-radius:7px;padding:12px;background:#39a979;color:#fff;font-size:13px;font-weight:800;cursor:pointer}.dtConfirm:disabled{opacity:.5;cursor:not-allowed}.dtQuoteBlocked{color:#a75b2c;font-weight:800}.dtDemoUnavailable{margin-top:10px;padding:9px;background:#fff0ef;border:1px solid #ffd1cc;border-radius:7px;color:#8e3532;font-size:11px}",
   ".dtLiveStatus{display:flex;align-items:center;gap:8px;margin:12px 1px 0;color:#718090;font-size:11px}.dtLiveStatus i{width:7px;height:7px;border-radius:50%;background:#43bf7a;box-shadow:0 0 0 3px #e1f6e9}.dtLiveStatus i.off{background:#ef6268;box-shadow:0 0 0 3px #ffebeb}",
   ".dtOpen{margin-top:11px;padding:12px;border-radius:8px;background:#f1f7fb;border:1px solid #dce8ef;color:#3a5368;font-size:11px;animation:openIn .25s ease-out}@keyframes openIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}",
   ".dtResultsHead{display:flex;align-items:center;justify-content:space-between;gap:12px}.dtResultsHead h2{margin:0;font-size:14px}.dtResultsHead button{border:1px solid #dce3e8;border-radius:6px;background:#fff;padding:7px 9px;font-size:10px;color:#647486;cursor:pointer}",
@@ -122,13 +128,12 @@ export default function ManualPaperTicket() {
   const [latestDigit, setLatestDigit] = useState<number | null>(null);
   const [flashDigit, setFlashDigit] = useState<number | null>(null);
   const [digitHistory, setDigitHistory] = useState<number[]>([]);
-  const [active, setActive] = useState<PaperPosition | null>(null);
-  const [trades, setTrades] = useState<PaperResult[]>([]);
-  const lastPrice = useRef<number | null>(null);
-  const lastDigitRef = useRef<number | null>(null);
-  const position = useRef<PaperPosition | null>(null);
-  const nextId = useRef(1);
-  const risk = useRef({ losses: 0, trades: 0 });
+  const [snapshot, setSnapshot] = useState<DemoSnapshot | null>(null);
+  const [demoLoading, setDemoLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [quotePreview, setQuotePreview] = useState<QuotePreview | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
+  const [actionError, setActionError] = useState("");
   const flashTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -138,8 +143,6 @@ export default function ManualPaperTicket() {
     setPrice(null);
     setLatestDigit(null);
     setDigitHistory([]);
-    lastPrice.current = null;
-    lastDigitRef.current = null;
     setStatus("Connecting to the live public tick feed…");
 
     const ws = new WebSocket(WS_URL);
@@ -156,7 +159,7 @@ export default function ManualPaperTicket() {
       window.clearTimeout(timeout);
       ws.send(JSON.stringify({ ticks: market, subscribe: 1 }));
       setConnected(true);
-      setStatus("Live public feed connected · paper practice only.");
+      setStatus("Live market feed connected · awaiting the signed-in Demo account.");
     };
 
     ws.onmessage = event => {
@@ -176,8 +179,6 @@ export default function ManualPaperTicket() {
       const precision = Number.isInteger(nextPip) && nextPip >= 0 && nextPip <= 10 ? nextPip : 2;
       const digit = lastDigit(nextPrice, precision);
       if (digit === null) return;
-      lastPrice.current = nextPrice;
-      lastDigitRef.current = digit;
       setPrice(nextPrice);
       setPipSize(precision);
       setLatestDigit(digit);
@@ -186,31 +187,6 @@ export default function ManualPaperTicket() {
       flashTimer.current = window.setTimeout(() => setFlashDigit(null), 450);
       setDigitHistory(previous => [digit, ...previous].slice(0, HISTORY_SIZE));
 
-      const openPosition = position.current;
-      if (!openPosition) return;
-      const won = openPosition.direction === "OVER"
-        ? digit > openPosition.barrier
-        : digit < openPosition.barrier;
-      const profit = won ? openPosition.stake : -openPosition.stake;
-      const result: PaperResult = {
-        ...openPosition,
-        ticksRemaining: 0,
-        exit: nextPrice,
-        exitDigit: digit,
-        won,
-        profit,
-        closedAt: Date.now(),
-      };
-      risk.current.trades += 1;
-      if (profit < 0) risk.current.losses += -profit;
-      position.current = null;
-      setActive(null);
-      setTrades(previous => [result, ...previous].slice(0, MAX_SESSION_TRADES));
-      setStatus(
-        "Paper ticket settled · closing digit " + digit +
-        (won ? " met the selected rule." : " did not meet the selected rule.") +
-        " No Deriv purchase was sent.",
-      );
     };
 
     ws.onerror = () => {
@@ -219,15 +195,9 @@ export default function ManualPaperTicket() {
     ws.onclose = () => {
       if (!mounted) return;
       setConnected(false);
-      if (position.current) {
-        position.current = null;
-        setActive(null);
-        setStatus("Feed disconnected; the open paper ticket was canceled and was not scored.");
-      } else {
-        setStatus(previous => previous.includes("error") || previous.includes("timed out")
-          ? previous
-          : "Public feed disconnected. Tap reconnect to try again.");
-      }
+      setStatus(previous => previous.includes("error") || previous.includes("timed out")
+        ? previous
+        : "Public feed disconnected. Tap reconnect to try again.");
     };
 
     return () => {
@@ -238,55 +208,100 @@ export default function ManualPaperTicket() {
     };
   }, [market, retry]);
 
-  function openPaper(nextDirection: Direction) {
-    const stake = Number(stakeText);
-    if (!connected || lastPrice.current === null || lastDigitRef.current === null || position.current !== null) {
-      setStatus("Wait for a current tick and an available paper ticket.");
-      return;
+  async function refreshDemo() {
+    setDemoLoading(true);
+    try {
+      const response = await fetch("/api/deriv/demo/manual-digit", { cache: "no-store" });
+      const data = await response.json();
+      setSnapshot(data);
+      if (!response.ok || data.enabled !== true) setActionError(data.reason || data.error || "Connect a verified Deriv Demo USD account to continue.");
+      else setActionError("");
+    } catch {
+      setActionError("Could not check the linked Deriv Demo account.");
+    } finally {
+      setDemoLoading(false);
     }
-    if (!Number.isFinite(stake) || stake < MIN_STAKE || stake > MAX_STAKE) {
-      setStatus("Choose a paper stake between 0.35 and 10 USD.");
-      return;
-    }
-    if (risk.current.losses + stake > MAX_SESSION_LOSS || risk.current.trades >= MAX_SESSION_TRADES) {
-      setStatus("Paper session guardrail reached. Reset the practice session to continue.");
-      return;
-    }
-    const opened: PaperPosition = {
-      id: nextId.current++,
-      market,
-      direction: nextDirection,
-      barrier,
-      stake,
-      entry: lastPrice.current,
-      entryDigit: lastDigitRef.current,
-      ticksRemaining: 1,
-      createdAt: Date.now(),
-    };
-    position.current = opened;
-    setActive(opened);
-    setStatus(
-      "Paper " + nextDirection + " ticket opened · waiting for the next tick. " +
-      "No Deriv purchase was sent.",
-    );
   }
 
-  function resetSession() {
-    if (position.current) {
-      setStatus("Wait for the open paper ticket to settle before resetting.");
-      return;
-    }
-    risk.current = { losses: 0, trades: 0 };
-    setTrades([]);
-    setStatus("Paper session reset. This did not affect any Deriv account.");
+  useEffect(() => { void refreshDemo(); }, []);
+
+  useEffect(() => {
+    const current = snapshot?.activeOrder;
+    if (!current || !["reserved", "open", "buy_unknown"].includes(current.status)) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const response = await fetch("/api/deriv/demo/manual-digit", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "status", orderId: current.id }), cache: "no-store",
+        });
+        const data = await response.json();
+        if (!cancelled) await refreshDemo();
+        if (!cancelled && data.status === "settled") setActionMessage(`Deriv confirmed settlement. Demo P/L: ${Number(data.profit || 0).toFixed(2)} USD.`);
+      } catch { /* Keep pending tickets visible until the next reconciliation poll. */ }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [snapshot?.activeOrder?.id, snapshot?.activeOrder?.status]);
+
+  async function requestQuote(nextDirection: Direction) {
+    setDirection(nextDirection);
+    setQuotePreview(null);
+    setActionMessage("");
+    setActionError("");
+    setBusy(true);
+    try {
+      const response = await fetch("/api/deriv/demo/manual-digit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "quote", marketSymbol: market, direction: nextDirection, barrier, stake: Number(stakeText) }),
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok || data.success !== true) throw new Error(data.error || data.code || "Demo quote request failed.");
+      setQuotePreview(data);
+      setActionMessage(data.purchaseEnabled ? "Fresh Demo quote received. Review it, then confirm below." : "Market flow or validation check blocked purchase. No purchase was sent.");
+      await refreshDemo();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Demo quote request failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function confirmPurchase() {
+    if (!quotePreview?.purchaseEnabled) return;
+    setBusy(true); setActionError(""); setActionMessage("");
+    try {
+      const response = await fetch("/api/deriv/demo/manual-digit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "buy", orderId: quotePreview.orderId, confirmDemoPurchase: true }),
+        cache: "no-store",
+      });
+      const data = await response.json();
+      await refreshDemo();
+      if (response.status === 202 || data.status === "buy_unknown") {
+        setActionMessage("Purchase result is being reconciled with Deriv. Do not submit another purchase.");
+      } else if (!response.ok || data.success !== true) {
+        throw new Error(data.error || data.message || data.code || "Demo purchase was not placed.");
+      } else {
+        setActionMessage(data.status === "settled"
+          ? `Deriv confirmed settlement. Demo P/L: ${Number(data.profit || 0).toFixed(2)} USD.`
+          : "Deriv confirmed the Demo purchase. Contract is pending settlement.");
+      }
+      setQuotePreview(null);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Demo purchase could not be confirmed.");
+    } finally { setBusy(false); }
   }
 
   const counts = useMemo(() => Array.from({ length: 10 }, (_, digit) =>
     digitHistory.filter(value => value === digit).length,
   ), [digitHistory]);
-  const sessionProfit = trades.reduce((sum, trade) => sum + trade.profit, 0);
-  const locked = !connected || price === null || active !== null ||
-    risk.current.losses >= MAX_SESSION_LOSS || risk.current.trades >= MAX_SESSION_TRADES;
+  const trades = snapshot?.orders || [];
+  const settledTrades = trades.filter(trade => ["won", "lost", "sold"].includes(trade.status));
+  const sessionProfit = settledTrades.reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
+  const active = snapshot?.activeOrder || null;
+  const activeBlocksNewQuote = Boolean(active && active.status !== "quoted");
+  const locked = !connected || price === null || busy || demoLoading || snapshot?.enabled !== true || activeBlocksNewQuote;
   const selectedMarket = MARKETS.find(item => item.symbol === market) || MARKETS[0];
 
   return (
@@ -298,9 +313,9 @@ export default function ManualPaperTicket() {
           <span>TRADE SCHEME <b>FX</b></span>
         </Link>
         <button className="dtMenu" type="button" aria-label="Workspace menu">☰</button>
-        <div className="dtBalance" aria-label="Demo paper mode">
+        <div className="dtBalance" aria-label="Linked Deriv Demo balance">
           <i className="dtDemoDot" />
-          <span>PRACTICE · USD</span>
+          <span>{snapshot?.account ? `DEMO · USD ${Number(snapshot.account.balance).toFixed(2)}` : "DEMO · NOT LINKED"}</span>
         </div>
       </header>
 
@@ -315,9 +330,9 @@ export default function ManualPaperTicket() {
         <div className="dtHead">
           <div>
             <h1>Manual Trader</h1>
-            <p>Live digit flow · one-tick paper practice</p>
+            <p>Adaptive digit flow · one-tick Deriv Demo tickets</p>
           </div>
-          <span className="dtPaperBadge"><i className="dtDemoDot" /> DEMO PRACTICE ONLY</span>
+          <span className="dtPaperBadge"><i className="dtDemoDot" /> VIRTUAL DEMO ONLY</span>
         </div>
 
         <section className="dtCard dtMarketCard" aria-label="Market and live digit statistics">
@@ -332,7 +347,7 @@ export default function ManualPaperTicket() {
             <select
               className="dtSelect"
               aria-label="Select market"
-              disabled={active !== null}
+              disabled={busy || Boolean(active && active.status !== "quoted")}
               value={market}
               onChange={event => setMarket(event.target.value)}
             >
@@ -374,7 +389,7 @@ export default function ManualPaperTicket() {
           <p className="dtFoot">Percentages describe only the recent public tick sample. They are historical observations, not a prediction or win probability.</p>
         </section>
 
-        <section className="dtCard dtTicketCard" aria-label="Paper trade ticket">
+        <section className="dtCard dtTicketCard" aria-label="Demo trade ticket">
           <div className="dtSectionTitle"><span aria-hidden="true">↗</span> Over / Under</div>
           <div className="dtTradeType">
             <span>Contract type</span>
@@ -396,49 +411,64 @@ export default function ManualPaperTicket() {
               <span aria-hidden="true">⌄</span>
             </div>
             <div className="dtControl">
-              <div><label>Virtual stake · USD</label><strong>Local paper only</strong></div>
-              <input aria-label="Virtual paper stake in USD" inputMode="decimal" type="number" min={MIN_STAKE} max={MAX_STAKE} step="0.01"
-                value={stakeText} disabled={active !== null} onChange={event => setStakeText(event.target.value)} />
+              <div><label>Demo stake · USD</label><strong>Deriv quote required</strong></div>
+              <input aria-label="Demo stake in USD" inputMode="decimal" type="number" min={MIN_STAKE} max={MAX_STAKE} step="0.01"
+                value={stakeText} disabled={busy || active !== null} onChange={event => setStakeText(event.target.value)} />
             </div>
           </div>
 
           <div className="dtTradeButtons">
-            <button type="button" className="dtTradeButton over" disabled={locked} onClick={() => openPaper("OVER")}>
-              <strong>↑ Practice Over {barrier}</strong>
-              <small>Next digit greater than {barrier}</small>
+            <button type="button" className="dtTradeButton over" disabled={locked} onClick={() => void requestQuote("OVER")}>
+              <strong>↑ Get Demo Over {barrier} quote</strong>
+              <small>1 tick · fresh quote · explicit confirmation</small>
             </button>
-            <button type="button" className="dtTradeButton under" disabled={locked} onClick={() => openPaper("UNDER")}>
-              <strong>↓ Practice Under {barrier}</strong>
-              <small>Next digit less than {barrier}</small>
+            <button type="button" className="dtTradeButton under" disabled={locked} onClick={() => void requestQuote("UNDER")}>
+              <strong>↓ Get Demo Under {barrier} quote</strong>
+              <small>1 tick · fresh quote · explicit confirmation</small>
             </button>
           </div>
-          <div className="dtNoBuy"><strong>NO BROKER PURCHASES.</strong> These buttons settle a local paper exercise from the next public tick. They do not use your Deriv balance.</div>
+          <div className="dtNoBuy"><strong>DERIV DEMO ONLY.</strong> Live account purchases are disabled. A fresh quote, adaptive flow check, validated settled-trade edge, risk reservation, and your separate confirmation are required.</div>
           <div className="dtLiveStatus" role="status"><i className={connected ? "" : "off"} />{status}</div>
-          {active && <div className="dtOpen" role="status">PAPER TICKET OPEN · {active.direction} {active.barrier} · entry digit {active.entryDigit} · waiting for the next tick</div>}
+          {actionError && <div className="dtDemoUnavailable" role="alert">{actionError}</div>}
+          {actionMessage && <div className="dtOpen" role="status">{actionMessage}</div>}
+          {quotePreview && <div className="dtQuote" role="region" aria-label="Fresh Deriv Demo quote">
+            <strong>{quotePreview.purchaseEnabled ? "Review fresh Demo quote" : "Quote blocked by safety checks"}</strong>
+            <div className="dtQuoteGrid">
+              <span>Ask price<br /><b>{quotePreview.quote.askPrice.toFixed(2)} USD</b></span>
+              <span>Potential payout<br /><b>{quotePreview.quote.payout.toFixed(2)} USD</b></span>
+              <span>Adaptive flow<br /><b>{quotePreview.gate.allowed ? "Open" : "Blocked"}</b></span>
+              <span>Settled evidence<br /><b>{quotePreview.edge.sampleSize ?? 0} observations</b></span>
+            </div>
+            {Number.isFinite(quotePreview.gate.shortRate) && <div>Adaptive flow now: short {((quotePreview.gate.shortRate || 0) * 100).toFixed(1)}% · medium {((quotePreview.gate.mediumRate || 0) * 100).toFixed(1)}% · 300 tick {((quotePreview.gate.longRate || 0) * 100).toFixed(1)}% · changing threshold {((quotePreview.gate.threshold || 0) * 100).toFixed(1)}%.</div>}
+            {!quotePreview.purchaseEnabled && <div className="dtQuoteBlocked">{quotePreview.edge.status || quotePreview.reason || "Entry checks did not authorize a purchase."} · no purchase sent</div>}
+            <p>{quotePreview.quote.longcode}</p>
+            {quotePreview.purchaseEnabled && <button type="button" className="dtConfirm" disabled={busy || !active || active.id !== quotePreview.orderId || active.status !== "quoted"} onClick={() => void confirmPurchase()}>Confirm ${quotePreview.quote.stake.toFixed(2)} Demo purchase</button>}
+          </div>}
+          {active && <div className="dtOpen" role="status">{active.status.toUpperCase()} · {active.contract_type} {active.barrier} · age {Math.max(0, Math.floor((Date.now() - new Date(active.buy_requested_at || active.created_at).getTime()) / 1000))}s · {active.pending_reason || "Awaiting Deriv reconciliation."} · {active.reconciliation_status || "status pending"}</div>}
         </section>
 
         <section className="dtCard dtResultsCard" aria-label="Paper session results">
           <div className="dtResultsHead">
-            <h2>Session results</h2>
-            <button type="button" onClick={resetSession} disabled={active !== null}>Reset practice</button>
+            <h2>Deriv Demo transactions</h2>
+            <button type="button" onClick={() => void refreshDemo()} disabled={busy || demoLoading}>Refresh</button>
           </div>
           <div className="dtSummary">
-            <div><small>Paper P/L</small><strong>{sessionProfit > 0 ? "+" : ""}{sessionProfit.toFixed(2)} USD</strong></div>
-            <div><small>Won / lost</small><strong>{trades.filter(trade => trade.won).length} / {trades.filter(trade => !trade.won).length}</strong></div>
-            <div><small>Practice trades</small><strong>{risk.current.trades} / {MAX_SESSION_TRADES}</strong></div>
+            <div><small>Settled Demo P/L</small><strong>{sessionProfit > 0 ? "+" : ""}{sessionProfit.toFixed(2)} USD</strong></div>
+            <div><small>Daily loss limit</small><strong>{Number(snapshot?.risk?.dailyLoss || 0).toFixed(2)} / {Number(snapshot?.risk?.dailyLossLimit || 20).toFixed(2)} USD</strong></div>
+            <div><small>Confirmed trades</small><strong>{snapshot?.risk?.confirmedTrades || 0} / {snapshot?.risk?.tradeLimit || 20}</strong></div>
           </div>
           <div className="dtTrades">
-            {trades.length === 0 ? <p className="dtFoot">No paper tickets settled in this browser session.</p> : trades.map(trade => (
+            {trades.length === 0 ? <p className="dtFoot">No Deriv Demo tickets recorded yet.</p> : trades.map(trade => (
               <div className="dtTradeRow" key={trade.id}>
-                <div><strong>{trade.direction} {trade.barrier}</strong><small>{new Date(trade.closedAt).toLocaleTimeString()} · {trade.market}</small></div>
-                <div>digit {trade.entryDigit} → {trade.exitDigit}<small>{formatPrice(trade.entry, pipSize)} → {formatPrice(trade.exit, pipSize)}</small></div>
-                <div className={trade.won ? "dtWon" : "dtLost"}>{trade.won ? "PAPER WIN" : "PAPER LOSS"}<small>{trade.profit > 0 ? "+" : ""}{trade.profit.toFixed(2)}</small></div>
+                <div><strong>{trade.contract_type} {trade.barrier}</strong><small>{new Date(trade.created_at).toLocaleTimeString()} · {trade.market_symbol}</small></div>
+                <div>{trade.status.toUpperCase()}<small>{["quoted", "reserved", "buy_unknown", "open"].includes(trade.status) ? `age ${Math.max(0, Math.floor((Date.now() - new Date(trade.buy_requested_at || trade.created_at).getTime()) / 1000))}s · ` : ""}{trade.pending_reason || trade.reconciliation_status || ""} · {trade.reconciliation_status || "not applicable"}</small></div>
+                <div className={trade.status === "won" ? "dtWon" : trade.status === "lost" ? "dtLost" : ""}>{trade.profit == null ? `USD ${Number(trade.ask_price || trade.stake).toFixed(2)}` : `${Number(trade.profit) > 0 ? "+" : ""}${Number(trade.profit).toFixed(2)} USD`}<small>{trade.status === "open" || trade.status === "buy_unknown" ? "PENDING" : trade.status.toUpperCase()}</small></div>
               </div>
             ))}
           </div>
         </section>
 
-        <p className="dtFoot">Recent digit frequency is descriptive only. This practice screen does not place or confirm Deriv contracts and does not represent a broker quote, payout, or account balance.</p>
+        <p className="dtFoot">Recent digit frequency is descriptive only. The adaptive flow gate tracks current market conditions but does not guarantee profit. Purchases use only a linked Deriv Demo USD account.</p>
       </main>
     </div>
   );
