@@ -37,7 +37,7 @@ function digitFrom(quote: number, pipSize: number) {
 }
 function validSide(value: unknown): value is Side { return value === "OVER" || value === "UNDER"; }
 function contractType(side: Side) { return side === "OVER" ? "DIGITOVER" : "DIGITUNDER"; }
-function proposalFor(input: { symbol: string; side: Side; barrier: number; stake: number }) {
+function proposalFor(input: { marketSymbol: string; side: Side; barrier: number; stake: number }) {
   return {
     proposal: 1,
     amount: input.stake,
@@ -47,7 +47,7 @@ function proposalFor(input: { symbol: string; side: Side; barrier: number; stake
     duration: 1,
     duration_unit: "t",
     barrier: String(input.barrier),
-    underlying_symbol: input.symbol,
+    underlying_symbol: input.marketSymbol,
   };
 }
 function validInput(body: any) {
