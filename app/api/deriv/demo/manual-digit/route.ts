@@ -239,8 +239,8 @@ export async function POST(request: NextRequest) {
       if (!validInput(body)) return fail("INVALID_MANUAL_DIGIT_TICKET");
       const input = { marketSymbol: body.marketSymbol as string, side: body.direction as Side, barrier: Number(body.barrier), stake: Number(body.stake) };
       if (!Number.isFinite(Number(context.account.balance)) || Number(context.account.balance) < input.stake) return fail("INSUFFICIENT_DEMO_BALANCE", 409);
-      const expiredQuotes = await context.admin.from("manual_digit_demo_orders").update({ status: "expired", pending_reason: "Demo quote expired before confirmation; no purchase sent.", reconciliation_status: "terminal_no_purchase", updated_at: new Date().toISOString() })
-        .eq("user_id", context.user.id).eq("account_id", context.account.account_id).eq("status", "quoted").lte("quote_expires_at", new Date().toISOString());
+      const expiredQuotes = await context.admin.from("manual_digit_demo_orders").update({ status: "expired", pending_reason: "Quote replaced or expired before confirmation; no purchase sent.", reconciliation_status: "terminal_no_purchase", updated_at: new Date().toISOString() })
+        .eq("user_id", context.user.id).eq("account_id", context.account.account_id).eq("status", "quoted");
       if (expiredQuotes.error) return fail("DEMO_ORDER_LEDGER_UNAVAILABLE", 503, "Could not clear expired quotes. No purchase was sent.");
       if ((await activeDemoOrders(context.admin, context.user.id)).length) return fail("PRIOR_DEMO_ORDER_UNRESOLVED", 409, "Resolve the previous Demo order before requesting another quote.");
 

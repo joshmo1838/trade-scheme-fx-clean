@@ -300,7 +300,7 @@ export default function ManualPaperTicket() {
   const settledTrades = trades.filter(trade => ["won", "lost", "sold"].includes(trade.status));
   const sessionProfit = settledTrades.reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
   const active = snapshot?.activeOrder || null;
-  const activeBlocksNewQuote = Boolean(active && !(active.status === "quoted" && quotePreview?.orderId === active.id));
+  const activeBlocksNewQuote = Boolean(active && active.status !== "quoted");
   const locked = !connected || price === null || busy || demoLoading || snapshot?.enabled !== true || activeBlocksNewQuote;
   const selectedMarket = MARKETS.find(item => item.symbol === market) || MARKETS[0];
 
@@ -347,7 +347,7 @@ export default function ManualPaperTicket() {
             <select
               className="dtSelect"
               aria-label="Select market"
-              disabled={busy || active !== null}
+              disabled={busy || Boolean(active && active.status !== "quoted")}
               value={market}
               onChange={event => setMarket(event.target.value)}
             >
