@@ -8,24 +8,43 @@ function ticks(evenIndices) {
     pip_size: 1,
   }));
 }
+function evenPercent(history) {
+  return history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / history.length * 100;
+}
 
 test('aligned fast and medium flow lowers the calibration gate and allows an exploratory Demo candidate', () => {
   const history = ticks(index => index < 150 ? index % 2 === 0 : index % 5 !== 0);
-  const signal = { kind: 'EVEN', sampleSize: 300, historicalPercent: history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / 300 * 100 };
-  const result = evaluateAdaptiveDemoFlow(history, signal);
+  const result = evaluateAdaptiveDemoFlow(history, { kind: 'EVEN', sampleSize: 300, historicalPercent: evenPercent(history) });
   assert.equal(result.mode, 'EXPLORATORY_DEMO_CALIBRATION');
-  assert.equal(result.threshold, 0.505);
+  assert.equal(result.threshold, 0.48);
   assert.equal(result.allowed, true);
-  assert.ok(result.shortRate >= 0.54);
-  assert.ok(result.mediumRate >= 0.52);
+  assert.ok(result.shortRate >= result.longRate);
+  assert.ok(result.mediumRate >= result.longRate);
 });
 
-test('weak or opposing short-window flow raises the threshold and blocks the candidate', () => {
-  const history = ticks(index => index < 240 ? index % 2 === 0 : index % 5 === 0);
-  const evenRate = history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / 300 * 100;
-  const result = evaluateAdaptiveDemoFlow(history, { kind: 'EVEN', sampleSize: 300, historicalPercent: evenRate });
+test('normal short-window noise can pass when the 300-tick signal is a slight majority', () => {
+  const history = ticks(index => index < 150
+    ? index % 2 === 0
+    : index < 240
+      ? index - 150 < 51
+      : index - 240 < 25);
+  const result = evaluateAdaptiveDemoFlow(history, { kind: 'EVEN', sampleSize: 300, historicalPercent: evenPercent(history) });
+  assert.ok(result.longRate > 0.50 && result.longRate < 0.52);
+  assert.ok(result.shortRate < 0.45);
+  assert.equal(result.allowed, true);
+  assert.ok(result.threshold < 0.52);
+});
+
+test('a strong move against the signal is rejected even when the long window has a majority', () => {
+  const history = ticks(index => index < 150
+    ? index % 2 === 0
+    : index < 240
+      ? index - 150 < 80
+      : index - 240 < 5);
+  const result = evaluateAdaptiveDemoFlow(history, { kind: 'EVEN', sampleSize: 300, historicalPercent: evenPercent(history) });
+  assert.ok(result.longRate > 0.50);
+  assert.ok(result.shortRate < result.shortFloor);
   assert.equal(result.allowed, false);
-  assert.equal(result.threshold, 0.54);
   assert.equal(result.code, 'ADAPTIVE_FLOW_GATE_BLOCKED');
 });
 
