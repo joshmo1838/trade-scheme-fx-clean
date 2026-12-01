@@ -49,10 +49,10 @@ export async function GET(request:NextRequest){
   const now=Date.now(),lease=new Date(data?.lease_expires_at||0).getTime(),heartbeat=new Date(data?.heartbeat_at||0).getTime();
   const workerConnected=!!data&&data.mode==='running'&&data.observed_state==='running'&&lease>now&&heartbeat>now-15000&&heartbeat<=now+5000;
   const version=data?.mode==='stopped'?Number(data.control_version)-1:Number(data?.control_version);
-  const orders=data?.bot_id&&data.account_id?await db.from('quantum_demo_bot_orders').select('id,account_id,control_version,bot_id,signal_kind,market_symbol,contract_type,stake,status,profit,ask_price,payout,buy_price,sell_price,entry_spot,exit_spot,currency,duration,duration_unit,buy_requested_at,contract_id,buy_transaction_id,created_at,opened_at,settled_at').eq('user_id',userId).eq('account_id',data.account_id).or(`and(control_version.eq.${version},bot_id.eq.${data.bot_id}),status.in.(reserved,buy_unknown,open)`).order('created_at',{ascending:false}).limit(200):null;
+  const orders=data?.bot_id&&data.account_id?await db.from('quantum_demo_bot_orders').select('id,account_id,control_version,bot_id,signal_kind,market_symbol,contract_type,stake,status,profit,ask_price,payout,buy_price,sell_price,entry_spot,exit_spot,currency,duration,duration_unit,buy_requested_at,contract_id,buy_transaction_id,quote_expires_at,pending_reason,reconciliation_status,created_at,opened_at,settled_at').eq('user_id',userId).eq('account_id',data.account_id).or(`and(control_version.eq.${version},bot_id.eq.${data.bot_id}),status.in.(quoted,reserved,buy_unknown,open)`).order('created_at',{ascending:false}).limit(200):null;
   if(orders?.error){console.error('[quantum-demo-control] order status query failed',{code:orders.error.code||'unknown',message:orders.error.message.slice(0,240)});return denied('QUANTUM_DEMO_ORDER_STATUS_UNAVAILABLE',503);}
   const candidateEvents=data?.account_id?await db.from('quantum_demo_candidate_events')
-   .select('id,signal_kind,signal_score,signal_sample_size,market_symbol,requested_contract,currency,stake,ask_price,payout,quote_spot,quote_date_start,quote_longcode,proposal_id,quote_received_at,quote_spot_time,break_even_probability,quote_aware_status,decision,trade_reason,skip_reason,settlement,net_profit,settled_at,created_at')
+   .select('id,signal_kind,signal_score,signal_sample_size,market_symbol,requested_contract,currency,stake,ask_price,payout,quote_spot,quote_date_start,quote_longcode,proposal_id,quote_received_at,quote_spot_time,break_even_probability,quote_aware_status,strategy_version,selector_sample_size,selector_win_rate,selector_wilson_lower,selector_wilson_upper,selector_net_profit,selector_max_drawdown,decision,trade_reason,skip_reason,settlement,net_profit,settled_at,created_at')
    .eq('user_id',userId).eq('account_id',data.account_id).eq('control_version',version)
    .order('created_at',{ascending:false}).limit(100):null;
   if(candidateEvents?.error){console.error('[quantum-demo-control] candidate journal query failed',{code:candidateEvents.error.code||'unknown',message:candidateEvents.error.message.slice(0,240)});return denied('QUANTUM_DEMO_CANDIDATE_JOURNAL_UNAVAILABLE',503);}
@@ -68,7 +68,7 @@ export async function GET(request:NextRequest){
   const losses=completed.filter(x=>x.status==='lost'||(x.status==='sold'&&Number(x.profit||0)<0)).length;
   const progress={
    tradesAttempted:rows.filter(x=>x.buy_requested_at!==null).length,
-   pending:rows.filter(x=>['reserved','buy_unknown','open'].includes(x.status)).length,
+   pending:rows.filter(x=>['quoted','reserved','buy_unknown','open'].includes(x.status)).length,
    pendingContracts:rows.filter(x=>x.status==='open').map(x=>({contractId:x.contract_id,marketSymbol:x.market_symbol,stake:Number(x.stake),currency:x.currency||'USD',openedAt:x.opened_at})),
    completed:completed.length,wins,losses,
    totalStake:rows.filter(x=>x.buy_requested_at!==null&&(x.opened_at!==null||['won','lost','sold'].includes(x.status))).reduce((sum,x)=>sum+Number(x.buy_price??x.stake??0),0),
@@ -83,7 +83,7 @@ export async function GET(request:NextRequest){
     quoteSpot:x.quote_spot===null?null:Number(x.quote_spot),quoteDateStart:x.quote_date_start===null?null:Number(x.quote_date_start),quoteLongcode:x.quote_longcode,
     proposalId:x.proposal_id,quoteReceivedAt:x.quote_received_at,quoteSpotTime:x.quote_spot_time===null?null:Number(x.quote_spot_time),
     breakEvenProbability:x.break_even_probability===null?null:Number(x.break_even_probability),
-    quoteAwareStatus:String(x.quote_aware_status||'NOT_YET_VALIDATED'),decision:String(x.decision||''),tradeReason:x.trade_reason,
+    quoteAwareStatus:String(x.quote_aware_status||'NOT_YET_VALIDATED'),strategyVersion:x.strategy_version||null,selectorSampleSize:x.selector_sample_size===null?null:Number(x.selector_sample_size),selectorWinRate:x.selector_win_rate===null?null:Number(x.selector_win_rate),selectorWilsonLower:x.selector_wilson_lower===null?null:Number(x.selector_wilson_lower),selectorWilsonUpper:x.selector_wilson_upper===null?null:Number(x.selector_wilson_upper),selectorNetProfit:x.selector_net_profit===null?null:Number(x.selector_net_profit),selectorMaxDrawdown:x.selector_max_drawdown===null?null:Number(x.selector_max_drawdown),decision:String(x.decision||''),tradeReason:x.trade_reason,
     skipReason:x.skip_reason,settlement:x.settlement,netProfit:x.net_profit===null?null:Number(x.net_profit),
     settledAt:x.settled_at,createdAt:x.created_at
    })),
@@ -92,7 +92,7 @@ export async function GET(request:NextRequest){
    id:String(x.id),signalKind:String(x.signal_kind||''),marketSymbol:String(x.market_symbol||''),
    contractType:String(x.contract_type||''),stake:Number(x.stake),status:String(x.status||''),
    currency:String(x.currency||'USD'),duration:Number(x.duration||0),durationUnit:String(x.duration_unit||''),
-   createdAt:x.created_at,buyRequestedAt:x.buy_requested_at,openedAt:x.opened_at,
+   createdAt:x.created_at,buyRequestedAt:x.buy_requested_at,openedAt:x.opened_at,quoteExpiresAt:x.quote_expires_at,pendingReason:x.pending_reason||(['quoted','reserved'].includes(x.status)?'Proposal reserved; purchase not yet confirmed.':x.status==='buy_unknown'?'Buy result unknown; reconciling with Deriv.':x.status==='open'?'Waiting for Deriv settlement.':null),pendingAgeMs:['quoted','reserved','buy_unknown','open'].includes(x.status)?Math.max(0,now-new Date(x.buy_requested_at||x.opened_at||x.created_at).getTime()):null,reconciliationStatus:x.reconciliation_status||(['buy_unknown'].includes(x.status)?'awaiting_deriv_contract_or_statement':x.status==='open'?'contract_open_confirmed':x.status==='quoted'?'proposal_unpurchased':null),
    settledAt:x.settled_at,contractId:x.contract_id,buyTransactionId:x.buy_transaction_id,
    askPrice:x.ask_price===null?null:Number(x.ask_price),payout:x.payout===null?null:Number(x.payout),
    buyPrice:x.buy_price===null?null:Number(x.buy_price),sellPrice:x.sell_price===null?null:Number(x.sell_price),
