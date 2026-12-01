@@ -11,6 +11,19 @@ function ticks(evenIndices) {
 function evenPercent(history) {
   return history.filter(t => Math.floor(t.quote * 10 + 1e-7) % 10 % 2 === 0).length / history.length * 100;
 }
+function digitTicks(digitFor) {
+  return Array.from({ length: 300 }, (_, index) => ({
+    quote: 100 + digitFor(index) / 10,
+    pip_size: 1,
+  }));
+}
+function barrierPercent(history, kind, barrier) {
+  const wins = history.filter(t => {
+    const digit = Math.floor(t.quote * 10 + 1e-7) % 10;
+    return kind === 'OVER' ? digit > barrier : digit < barrier;
+  }).length;
+  return wins / history.length * 100;
+}
 
 test('aligned fast and medium flow lowers the calibration gate and allows an exploratory Demo candidate', () => {
   const history = ticks(index => index < 150 ? index % 2 === 0 : index % 5 !== 0);
@@ -51,4 +64,41 @@ test('a strong move against the signal is rejected even when the long window has
 test('the flow screen fails closed for stale-sized or unsupported inputs', () => {
   assert.equal(evaluateAdaptiveDemoFlow(ticks(() => true).slice(1), { kind: 'EVEN', sampleSize: 299, historicalPercent: 60 }).allowed, false);
   assert.equal(evaluateAdaptiveDemoFlow(ticks(() => true), { kind: 'UNKNOWN', sampleSize: 300, historicalPercent: 60 }).allowed, false);
+});
+
+test('adaptive flow accepts an Over barrier against its outcome baseline when recent flow supports it', () => {
+  const history = digitTicks(index => index % 5 === 0 ? 8 : 9);
+  const result = evaluateAdaptiveDemoFlow(history, {
+    kind: 'OVER', barrier: 8, sampleSize: 300,
+    historicalPercent: barrierPercent(history, 'OVER', 8),
+  });
+  assert.equal(result.mode, 'EXPLORATORY_DEMO_CALIBRATION');
+  assert.equal(result.baselineRate, 0.1);
+  assert.equal(result.allowed, true);
+  assert.ok(result.flowScore >= result.threshold);
+});
+
+test('adaptive flow accepts an Under barrier against its outcome baseline when recent flow supports it', () => {
+  const history = digitTicks(index => index % 5 === 0 ? 2 : 1);
+  const result = evaluateAdaptiveDemoFlow(history, {
+    kind: 'UNDER', barrier: 2, sampleSize: 300,
+    historicalPercent: barrierPercent(history, 'UNDER', 2),
+  });
+  assert.equal(result.baselineRate, 0.2);
+  assert.equal(result.allowed, true);
+});
+
+test('digit barrier flow rejects invalid barriers and recent deterioration', () => {
+  const invalid = evaluateAdaptiveDemoFlow(digitTicks(() => 9), {
+    kind: 'OVER', barrier: 10, sampleSize: 300, historicalPercent: 100,
+  });
+  assert.equal(invalid.code, 'ADAPTIVE_FLOW_BARRIER_INVALID');
+
+  const deteriorating = digitTicks(index => index < 150 ? 9 : index < 240 ? 9 : 8);
+  const blocked = evaluateAdaptiveDemoFlow(deteriorating, {
+    kind: 'OVER', barrier: 8, sampleSize: 300,
+    historicalPercent: barrierPercent(deteriorating, 'OVER', 8),
+  });
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.code, 'ADAPTIVE_FLOW_GATE_BLOCKED');
 });
