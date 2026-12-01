@@ -32,7 +32,7 @@ test('normal short-window noise can pass when the 300-tick signal is a slight ma
   assert.ok(result.longRate > 0.50 && result.longRate < 0.52);
   assert.ok(result.shortRate < 0.45);
   assert.equal(result.allowed, true);
-  assert.ok(result.threshold < 0.52);
+  assert.ok(result.threshold <= 0.45);
 });
 
 test('a strong move against the signal is rejected even when the long window has a majority', () => {
