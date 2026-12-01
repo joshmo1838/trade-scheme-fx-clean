@@ -144,6 +144,27 @@ export default function ProAIDemoWorkspace(){
 
     <section className={styles.scanner}>
      <div className={styles.sectionTitle}><span>02</span><div><small>{scannerLabel}</small><h3>Live AI scan</h3></div><i className={researchFresh?styles.live:styles.wait}/></div>
+     <div className={styles.robotStage} data-mode={sameBot?'trading':'scanning'} aria-hidden="true">
+      <svg viewBox="0 0 240 300" focusable="false">
+       <defs>
+        <linearGradient id="robotShell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#16384b"/><stop offset=".48" stopColor="#081523"/><stop offset="1" stopColor="#1b2634"/></linearGradient>
+        <linearGradient id="robotGlow" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#24e8f6"/><stop offset=".5" stopColor="#a6fff4"/><stop offset="1" stopColor="#39aaff"/></linearGradient>
+       </defs>
+       <path className={styles.robotAntenna} d="M120 23V9m-8 0h16"/>
+       <path className={styles.robotHead} d="M66 56Q68 37 91 34h58q23 3 25 22l10 68q2 22-15 36l-17 14h-64l-17-14q-17-14-15-36z"/>
+       <path className={styles.robotFace} d="M78 69q2-14 18-16h48q16 2 18 16l6 47q2 15-11 25l-14 11h-46l-14-11q-13-10-11-25z"/>
+       <path className={styles.robotBrow} d="m88 81 15-5m49 5-15-5"/>
+       <path className={styles.robotEye} d="m88 96 20-3m24 0 20 3"/>
+       <path className={styles.robotNose} d="m119 96-4 22 8 4"/>
+       <path className={styles.robotMouth} d="M103 132q17 8 34 0"/>
+       <path className={styles.robotEar} d="M62 78h-9q-9 4-9 16v30q0 11 12 13l12 1m109-60h9q9 4 9 16v30q0 11-12 13l-12 1"/>
+       <path className={styles.robotNeck} d="M99 166v26m42-26v26m-49-3h56l25 16 21 54H46l21-54z"/>
+       <path className={styles.robotShoulder} d="M67 200 37 214l-15 35m151-49 30 14 15 35M81 224l-9 31m87-31 9 31"/>
+       <circle className={styles.robotCore} cx="120" cy="224" r="16"/>
+      </svg>
+      <i className={styles.robotSweep}/>
+      <span className={styles.robotLabel}>NEURAL SCAN · {sameBot?'LIVE':'READY'}</span>
+     </div>
      <div className={styles.aiOrb} data-mode={sameBot?'trading':'scanning'} role="img" aria-label={sameBot?'Pro AI trading animation':'Pro AI scanning animation'}>
       <i className={styles.radarDots} aria-hidden="true"/><i className={styles.scanBeam} aria-hidden="true"/>
       <span className={styles.core}>{sameBot?'TRADING':scanOn?'SCANNING':'PRO AI'}</span>
