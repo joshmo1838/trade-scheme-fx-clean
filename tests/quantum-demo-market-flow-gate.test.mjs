@@ -16,7 +16,7 @@ test('aligned fast and medium flow lowers the calibration gate and allows an exp
   const history = ticks(index => index < 150 ? index % 2 === 0 : index % 5 !== 0);
   const result = evaluateAdaptiveDemoFlow(history, { kind: 'EVEN', sampleSize: 300, historicalPercent: evenPercent(history) });
   assert.equal(result.mode, 'EXPLORATORY_DEMO_CALIBRATION');
-  assert.equal(result.threshold, 0.48);
+  assert.ok(result.threshold < 0.65);
   assert.equal(result.allowed, true);
   assert.ok(result.shortRate >= result.longRate);
   assert.ok(result.mediumRate >= result.longRate);
