@@ -22,7 +22,7 @@ function validatedStrategy(overrides = {}) {
     executionEnabled: true,
     validation: {
       status: 'passed',
-      strategyVersion: '1.0.0',
+      strategyVersion: STRATEGIES[0].version,
       evaluationMethod: 'chronological-block-bootstrap',
       predeclaredCriteriaPassed: true,
       evidenceDigest: 'a'.repeat(64),
