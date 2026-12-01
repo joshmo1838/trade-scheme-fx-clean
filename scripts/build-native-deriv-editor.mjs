@@ -368,6 +368,14 @@ const safetyShim = `<script>
         stateLine.style.cssText = "display:block;margin-top:3px;font-size:10px;font-weight:700;color:"+(won?"#37d99a":lost?"#ff7186":"#96a5b8");
         stateLine.textContent = resultText;
         type.appendChild(stateLine);
+        if (["quoted","reserved","buy_unknown","open"].includes(String(row.status||""))) {
+          const pendingInfo = document.createElement("small");
+          pendingInfo.style.cssText = "display:block;margin-top:3px;color:#f7c66d;font-size:10px;line-height:1.35;overflow-wrap:anywhere";
+          const ageMs = Number(row.pendingAgeMs);
+          const age = Number.isFinite(ageMs) ? (ageMs < 60000 ? Math.floor(ageMs/1000)+"s" : Math.floor(ageMs/60000)+"m "+Math.floor((ageMs%60000)/1000)+"s") : "—";
+          pendingInfo.textContent = String(row.pendingReason||"Pending reconciliation")+" · age "+age+" · "+String(row.reconciliationStatus||"status unknown").replaceAll("_"," ");
+          type.appendChild(pendingInfo);
+        }
         const spot = document.createElement("span");
         spot.style.cssText = "font-size:10px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere";
         const entry = row.entrySpot !== null && row.entrySpot !== undefined && Number.isFinite(Number(row.entrySpot)) ? Number(row.entrySpot).toLocaleString(undefined,{maximumFractionDigits:8}) : "—";
