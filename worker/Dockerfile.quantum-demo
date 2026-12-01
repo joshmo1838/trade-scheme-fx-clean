@@ -17,6 +17,7 @@ COPY lib/quantum/contract-availability.mjs ./lib/quantum/contract-availability.m
 COPY lib/quantum/demo-ten-x-checks.mjs ./lib/quantum/demo-ten-x-checks.mjs
 COPY lib/quantum/demo-worker-safety.mjs ./lib/quantum/demo-worker-safety.mjs
 COPY lib/quantum/demo-settled-edge.mjs ./lib/quantum/demo-settled-edge.mjs
+COPY lib/quantum/demo-market-flow-gate.mjs ./lib/quantum/demo-market-flow-gate.mjs
 COPY lib/quantum/demo-execution-eligibility.mjs ./lib/quantum/demo-execution-eligibility.mjs
 USER node
 WORKDIR /opt/senfx/worker
