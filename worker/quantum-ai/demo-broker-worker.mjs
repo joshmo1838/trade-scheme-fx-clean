@@ -517,7 +517,7 @@ async function executeCandidate(row, candidate, signal) {
     const selection = selectCredibleStrategy(cohort, candidate.botId, undefined, STRATEGIES.map(item => item.id));
     const economics = evaluateSettledQuoteEdge(selection, quote, 0);
     const validatedEdge = selection.selected && economics.allowed;
-    const calibrationAllowed = pilotResearchMode && flowGate?.allowed === true;
+    const calibrationAllowed = candidate.botId !== 'nexus-flow' && pilotResearchMode && flowGate?.allowed === true;
     await updateCandidateEvent(candidateEventId, { strategy_version: strategy?.version || null,
       quote_aware_status: selection.selected ? 'CALIBRATED' : 'NOT_YET_VALIDATED',
       selector_sample_size: selection.stats?.sampleSize ?? cohort[candidate.botId]?.sampleSize ?? 0,
