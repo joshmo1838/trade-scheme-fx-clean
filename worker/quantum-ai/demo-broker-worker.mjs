@@ -5,7 +5,7 @@ import { signals } from '../../lib/quantum/research.ts';
 import { mapQuantumDemoSignal } from '../../lib/quantum/demo-contracts.mjs';
 import { freeBotDigitsSignal, freeBotRiseFallSignal } from '../../lib/quantum/free-bot-digits-strategy.mjs';
 import { resolveContractAvailability } from '../../lib/quantum/contract-availability.mjs';
-import { selectCredibleStrategy, summarizeSettledDemoOrders, evaluateSettledQuoteEdge } from '../../lib/quantum/demo-settled-edge.mjs';
+import { summarizeSettledDemoOrders, evaluateSettledQuoteEdge } from '../../lib/quantum/demo-settled-edge.mjs';
 import { evaluateAdaptiveDemoFlow } from '../../lib/quantum/demo-market-flow-gate.mjs';
 import { newRecoveryState, settleRecovery, tenXChecks } from '../../lib/quantum/demo-ten-x-checks.mjs';
 import { calculateDemoMartingaleStake, MAX_DEMO_MARTINGALE_STEPS } from '../../lib/quantum/demo-martingale-stake.mjs';
@@ -56,6 +56,7 @@ let recovery = newRecoveryState();
 let blocklyRiskVersion = null;
 let blocklyLossStreak = 0;
 let lastSkipLogAt = 0;
+let shadowResolverBusy = false;
 
 function log(message, detail = '') { console.log('[quantum-demo] ' + message + (detail ? ' · ' + String(detail).slice(0, 120) : '')); }
 async function rpc(name, args) { const { data, error } = await db.rpc(name, args); if (error) throw Error('Ledger RPC unavailable: ' + name); return data; }
@@ -412,6 +413,47 @@ async function reconcilePendingOrders() {
     busy = false;
   }
 }
+async function resolveShadowCandidateOutcomes(ticks, market) {
+  if (shadowResolverBusy || !Array.isArray(ticks) || ticks.length < 2) return;
+  shadowResolverBusy = true;
+  try {
+    const { data: candidates, error } = await db.from('quantum_demo_candidate_events')
+      .select('id,tick_epoch,requested_contract,ask_price,payout,skip_reason')
+      .eq('user_id', USER).eq('bot_id', 'nexus-flow').eq('market_symbol', market)
+      .eq('decision', 'SKIPPED').is('order_id', null).is('settlement', null)
+      .ilike('skip_reason', '%shadow mode%').order('tick_epoch', { ascending: true }).limit(100);
+    if (error || !Array.isArray(candidates) || !candidates.length) return;
+    for (const candidate of candidates) {
+      const contract = candidate.requested_contract || {};
+      const kind = String(contract.contract_type || '').toUpperCase();
+      if (!['DIGITEVEN', 'DIGITODD'].includes(kind) ||
+          Number(contract.duration) !== 1 || String(contract.duration_unit || '') !== 't') continue;
+      const entryEpoch = Number(candidate.tick_epoch);
+      const outcomeTick = ticks.find(tick => Number(tick?.epoch) === entryEpoch + 1);
+      if (!Number.isSafeInteger(entryEpoch) || !outcomeTick || outcomeTick.symbol !== market) continue;
+      const quote = Number(outcomeTick.quote ?? outcomeTick.price);
+      const pip = Number(outcomeTick.pip_size);
+      if (!Number.isFinite(quote) || !Number.isInteger(pip) || pip < 0 || pip > 12) continue;
+      const digit = Math.floor(Math.abs(quote * (10 ** pip)) + 1e-7) % 10;
+      const won = kind === 'DIGITEVEN' ? digit % 2 === 0 : digit % 2 === 1;
+      const ask = Number(candidate.ask_price), payout = Number(candidate.payout);
+      if (!Number.isFinite(ask) || ask <= 0 || !Number.isFinite(payout) || payout <= 0) continue;
+      const { error: updateError } = await db.from('quantum_demo_candidate_events').update({
+        settlement: won ? 'SHADOW_WON' : 'SHADOW_LOST',
+        net_profit: won ? payout - ask : -ask,
+        settled_at: new Date(entryEpoch * 1000).toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq('id', candidate.id).eq('user_id', USER).eq('decision', 'SKIPPED').is('settlement', null);
+      if (updateError) log('Shadow outcome could not be journaled', String(updateError.message || 'update failed'));
+      else log('Shadow outcome recorded', kind + ' · ' + (won ? 'hypothetical win' : 'hypothetical loss'));
+    }
+  } catch (error) {
+    log('Shadow outcome scan deferred', String(error?.message || error));
+  } finally {
+    shadowResolverBusy = false;
+  }
+}
+
 async function executeCandidate(row, candidate, signal) {
   if (busy || stopped) return; busy = true;
   let orderId = null; let marked = false; let sentBuy = false; let candidateEventId = null;
@@ -505,6 +547,13 @@ async function executeCandidate(row, candidate, signal) {
       .in('status', ['won','lost','sold']).not('settled_at', 'is', null).not('profit', 'is', null)
       .order('settled_at', { ascending: false }).limit(20000);
     if (settledReply.error || !Array.isArray(settledReply.data)) throw Error('Settled Demo calibration ledger unavailable; no purchase allowed.');
+    const shadowReply = await db.from('quantum_demo_candidate_events')
+      .select('bot_id,strategy_version,market_symbol,signal_kind,requested_contract,currency,settlement,net_profit,settled_at')
+      .eq('user_id', USER).eq('account_id', account.account_id).eq('bot_id', candidate.botId)
+      .eq('market_symbol', market).eq('currency', currency)
+      .in('settlement', ['SHADOW_WON','SHADOW_LOST']).not('settled_at', 'is', null)
+      .not('net_profit', 'is', null).order('settled_at', { ascending: false }).limit(20000);
+    if (shadowReply.error || !Array.isArray(shadowReply.data)) throw Error('Shadow calibration ledger unavailable; no purchase allowed.');
     const cohort = {};
     for (const item of STRATEGIES) {
       const rows = settledReply.data.filter(x => x.bot_id === item.id && x.strategy_version === item.version &&
@@ -512,9 +561,23 @@ async function executeCandidate(row, candidate, signal) {
         Number(x.duration) === Number(candidate.contract.duration ?? 1) &&
         x.duration_unit === String(candidate.contract.duration_unit || 't') &&
         x.contract_family === contractFamily && x.currency === currency);
+      if (item.id === candidate.botId) {
+        const shadows = shadowReply.data.filter(x => x.bot_id === item.id && x.strategy_version === item.version &&
+          x.market_symbol === market && x.currency === currency &&
+          x.requested_contract?.contract_type === candidate.contract.contract_type &&
+          Number(x.requested_contract?.duration) === Number(candidate.contract.duration ?? 1) &&
+          String(x.requested_contract?.duration_unit || '') === String(candidate.contract.duration_unit || 't'))
+          .map(x => ({ status: x.settlement === 'SHADOW_WON' ? 'won' : 'lost',
+            profit: x.net_profit, settled_at: x.settled_at }));
+        rows.push(...shadows);
+      }
       cohort[item.id] = summarizeSettledDemoOrders(rows);
     }
-    const selection = selectCredibleStrategy(cohort, candidate.botId, undefined, STRATEGIES.map(item => item.id));
+    const strategyStats = cohort[candidate.botId];
+    const selection = strategyStats?.sampleSize >= 1000
+      ? { selected: true, status: 'validated', stats: strategyStats, reason: null }
+      : { selected: false, status: 'shadow mode — not yet validated',
+          reason: 'INSUFFICIENT_SETTLED_SAMPLE', stats: null, observedStats: strategyStats };
     const economics = evaluateSettledQuoteEdge(selection, quote, 0);
     const validatedEdge = selection.selected && economics.allowed;
     const calibrationAllowed = candidate.botId !== 'nexus-flow' && pilotResearchMode && flowGate?.allowed === true;
@@ -678,6 +741,7 @@ function startFeed() {
     if (Date.now() - feedConnectedAt >= 15_000) feedRetryAttempt = 0;
     feedRetryAt = 0;
     lastTickEpoch = epoch; history.push({ symbol: subscribedMarket, epoch, quote, pip_size: pip }); if (history.length > HISTORY_SIZE) history.shift();
+    void resolveShadowCandidateOutcomes(history, subscribedMarket);
     if (lastError.startsWith('Selected market feed') || lastError.startsWith('Malformed public tick') || lastError.startsWith('Deriv public feed') || lastError === 'Market data paused; retry scheduled.') {
       lastError = '';
       void db.from('quantum_demo_bot_control').update({ last_error: null, updated_at: new Date().toISOString() }).eq('user_id', USER);
