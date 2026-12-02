@@ -242,14 +242,14 @@ export async function POST(request:NextRequest){
    plan=normalized.plan;
   }else if(typeof body.botId!=='string'||!STRATEGIES.some(x=>x.id===body.botId))return rejectControl('EXPLICIT_CURRENT_BOT_AND_DEMO_CONSENT_REQUIRED',400);
   const stake=money(body.stake),stopLoss=money(body.sessionStopLoss),takeProfit=money(body.sessionTakeProfit);
-  if(stake===null||stopLoss===null||takeProfit===null||stake>stopLoss)return rejectControl('POSITIVE_STAKE_AND_SESSION_LIMITS_REQUIRED',400);
+  if(stake===null||stopLoss===null||takeProfit===null||stake>stopLoss||stopLoss>100000)return rejectControl('POSITIVE_STAKE_AND_SESSION_LIMITS_REQUIRED',400);
   const context=await getDerivDemoContext();
   const requiredCurrency=plan?.currency||strategySettings?.currency||'USD';
   if(context.user.id!==userId||context.account.account_type!=='demo')return rejectControl('VERIFIED_DEMO_ACCOUNT_REQUIRED',403);
   if(context.account.currency!==requiredCurrency)return rejectControl('DEMO_CURRENCY_MISMATCH',409);
   const verifiedBalance=Number(context.account.balance);
   if(!Number.isFinite(verifiedBalance))return rejectControl('VERIFIED_DEMO_BALANCE_UNAVAILABLE',503);
-  if(verifiedBalance<stake||verifiedBalance<stopLoss||verifiedBalance<takeProfit)return rejectControl('DEMO_BALANCE_BELOW_SESSION_LIMITS',400);
+  if(verifiedBalance<stake||verifiedBalance<takeProfit)return rejectControl('DEMO_BALANCE_BELOW_SESSION_LIMITS',400);
   if(current&&Number(current.control_version)!==body.expectedVersion)return rejectControl('VERSION_OR_ACCOUNT_MISMATCH',409);
   let result;
   if(plan){
