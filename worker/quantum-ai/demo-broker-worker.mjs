@@ -441,7 +441,7 @@ async function resolveShadowCandidateOutcomes(ticks, market) {
       const { error: updateError } = await db.from('quantum_demo_candidate_events').update({
         settlement: won ? 'SHADOW_WON' : 'SHADOW_LOST',
         net_profit: won ? payout - ask : -ask,
-        settled_at: new Date(entryEpoch * 1000).toISOString(),
+        settled_at: new Date(Number(outcomeTick.epoch) * 1000).toISOString(),
         updated_at: new Date().toISOString(),
       }).eq('id', candidate.id).eq('user_id', USER).eq('decision', 'SKIPPED').is('settlement', null);
       if (updateError) log('Shadow outcome could not be journaled', String(updateError.message || 'update failed'));
