@@ -232,7 +232,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
     try{
      const response=await fetch(controlApi,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='start'?{
       action,botId:strategy?.id,stake:data.plan?.stake,sessionStopLoss:Number(data.plan?.sessionStopLoss),sessionTakeProfit:Number(data.plan?.sessionTakeProfit),
-      ...(strategy?.id==='regent-parity'?{tradePlan:data.plan}:{strategySettings:{marketCategory:data.plan?.marketCategory,marketSymbol:data.plan?.marketSymbol,currency:data.plan?.currency,tradeTypeCategory:data.plan?.tradeTypeCategory,tradeType:data.plan?.tradeType,contractType:data.plan?.contractType,martingaleMultiplier:Number(data.plan?.martingaleMultiplier??2)}}),
+      ...(strategy?.id==='regent-parity'?{tradePlan:data.plan}:{strategySettings:{marketCategory:data.plan?.marketCategory,marketSymbol:data.plan?.marketSymbol,currency:data.plan?.currency,tradeTypeCategory:data.plan?.tradeTypeCategory,tradeType:data.plan?.tradeType,contractType:data.plan?.contractType,martingaleMultiplier:Number(data.plan?.martingaleMultiplier??1)}}),
       expectedVersion:status?.run?.version??0,confirmVirtualDemoAutomation:data.plan?.demoAuthorized===true,
      }:{action,expectedVersion:status?.run?.version??0})});
      const result=await response.json().catch(()=>({code:'INVALID_SERVER_RESPONSE'}));

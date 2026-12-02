@@ -195,7 +195,7 @@ async function blocklyRiskStake(row) {
   }
   const risk = calculateDemoMartingaleStake({
     baseStake: Number(row.stake),
-    multiplier: Number(row.trade_plan.martingaleMultiplier ?? 1),
+    multiplier: 1,
     settledOrders: data,
     sessionProfit,
     sessionStopLoss: Number(row.session_stop_loss),
