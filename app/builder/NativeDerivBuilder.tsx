@@ -12,7 +12,7 @@ const cleanEditorUrl=`${editorOrigin}/?native_deriv=1&tsfx_video_workspace=1&tsf
 const trustedEditorOrigins=new Set([editorOrigin,"https://tradesche.com","https://www.tradesche.com"]);
 const api='/api/deriv/demo/v4/bots/control';
 const parityApi='/api/deriv/demo/v4/free-bots/control';
-const amountValid=(value:string|number)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=1000;
+const amountValid=(value:string|number,max=1000)=>/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(String(value))&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=max;
 type DemoActivity={id:string;signalKind:string;marketSymbol:string;contractType:string;stake:number;status:string;createdAt:string;buyRequestedAt:string|null;openedAt:string|null;settledAt:string|null;contractId:string|null;buyTransactionId:string|null;buyPrice:number|null;sellPrice:number|null;payout:number|null;profit:number|null;entrySpot:number|null;exitSpot:number|null;executionMs:number|null;pendingMs:number|null;settlementMs:number|null};
 type DemoProgress={tradesAttempted:number;pending:number;completed:number;wins:number;losses:number;netVirtualProfit:number;totalStake:number;totalPayout:number};
 type RunState={ok?:boolean;controlsEnabled?:boolean;demoCurrency?:"USD"|"AUD"|null;run?:{desiredState:string;observedState:string;version:number;botId:string;workerConnected:boolean;lastError:string|null;restartCooldownSeconds:number;updatedAt?:string;sessionTakeProfit?:number;progress?:DemoProgress;activity?:DemoActivity[]}|null;code?:string};
@@ -218,7 +218,7 @@ export default function NativeDerivBuilder({embedded=false,fullscreen=false,onBa
     setMessage(note);if(embedded){setFeedback(note);setFeedbackError(false);}
     return;
    }
-   if(data.type==='RUN'&&(!amountValid(data.plan?.stake)||!amountValid(data.plan?.sessionStopLoss)||Number(data.plan?.sessionStopLoss)<Number(data.plan?.stake)||!amountValid(data.plan?.sessionTakeProfit)||data.plan?.demoAuthorized!==true)){
+   if(data.type==='RUN'&&(!amountValid(data.plan?.stake)||!amountValid(data.plan?.sessionStopLoss,100000)||Number(data.plan?.sessionStopLoss)<Number(data.plan?.stake)||!amountValid(data.plan?.sessionTakeProfit)||data.plan?.demoAuthorized!==true)){
     const note='Set both session limits and check Virtual Demo only in the Blockly Session Risk block.';
     setMessage(note);if(embedded){setFeedback(note);setFeedbackError(true);}
     return;

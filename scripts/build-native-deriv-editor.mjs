@@ -507,13 +507,13 @@ const safetyShim = `<script>
       String(plan.contractType || "").toLowerCase() === "both" &&
       Boolean(runState.currency) && plan.currency === runState.currency && plan.currency === "USD" &&
       Number.isFinite(plan.stake) && plan.stake > 0 && plan.stake <= 1000 &&
-      Number.isFinite(plan.sessionStopLoss) && plan.sessionStopLoss >= plan.stake && plan.sessionStopLoss <= 1000 &&
+      Number.isFinite(plan.sessionStopLoss) && plan.sessionStopLoss >= plan.stake && plan.sessionStopLoss <= 100000 &&
       Number.isFinite(plan.sessionTakeProfit) && plan.sessionTakeProfit > 0 && plan.sessionTakeProfit <= 1000 &&
       plan.demoAuthorized === true;
   };
   const invalidPlanCode = plan => {
     if (!Number.isFinite(plan.stake) || plan.stake <= 0) return "BLOCKLY_STAKE_REQUIRED";
-    if (!Number.isFinite(plan.sessionStopLoss) || plan.sessionStopLoss <= 0 || plan.sessionStopLoss > 1000) return "BLOCKLY_SESSION_STOP_LOSS_REQUIRED";
+    if (!Number.isFinite(plan.sessionStopLoss) || plan.sessionStopLoss <= 0 || plan.sessionStopLoss > 100000) return "BLOCKLY_SESSION_STOP_LOSS_REQUIRED";
     if (plan.sessionStopLoss < plan.stake) return "SESSION_STOP_LOSS_BELOW_STAKE";
     if (!Number.isFinite(plan.sessionTakeProfit) || plan.sessionTakeProfit <= 0 || plan.sessionTakeProfit > 1000) return "BLOCKLY_SESSION_TAKE_PROFIT_REQUIRED";
     if (plan.demoAuthorized !== true) return "BLOCKLY_DEMO_AUTHORIZATION_REQUIRED";
@@ -744,6 +744,9 @@ const touchNumberFieldsShim = `<script>
   };
   const openNumberPicker = field => {
     activePicker?.remove();
+    const sourceBlock = field?.getSourceBlock?.();
+    const isSessionLossField = sourceBlock?.type === "tsfx_session_risk" && sourceBlock.getField?.("STOP_LOSS") === field;
+    const maximumAmount = isSessionLossField ? 100000 : 1000;
     const backdrop = document.createElement("div");
     backdrop.style.cssText = "position:fixed;inset:0;z-index:2147483646;background:rgba(8,21,37,.48);display:grid;place-items:center;padding:16px;box-sizing:border-box";
     const panel = document.createElement("section");
@@ -755,14 +758,14 @@ const touchNumberFieldsShim = `<script>
     title.textContent = "Type an amount";
     title.style.cssText = "display:block;margin:0 0 6px;font-size:18px";
     const hint = document.createElement("div");
-    hint.textContent = "Enter a value from $0.01 to $1,000";
+    hint.textContent = "Enter a value from $0.01 to " + (isSessionLossField ? "$100,000" : "$1,000");
     hint.style.cssText = "margin:0 0 12px;color:#475569;font-size:14px";
     const input = document.createElement("input");
     input.type = "number";
     input.inputMode = "decimal";
     input.step = "0.01";
     input.min = "0.01";
-    input.max = "1000";
+    input.max = String(maximumAmount);
     input.autocomplete = "off";
     input.setAttribute("aria-label", "Amount in USD");
     input.style.cssText = "display:block;width:100%;min-height:52px;box-sizing:border-box;margin:0 0 16px;padding:10px 12px;font:18px system-ui,sans-serif;color:#102033;background:#fff;border:1px solid #64748b;border-radius:8px;touch-action:manipulation";
@@ -781,7 +784,7 @@ const touchNumberFieldsShim = `<script>
     }
     const updateApplyState = () => {
       const value = Number(input.value);
-      apply.disabled = !input.value || !input.checkValidity() || !Number.isFinite(value) || value <= 0 || value > 1000;
+      apply.disabled = !input.value || !input.checkValidity() || !Number.isFinite(value) || value <= 0 || value > maximumAmount;
       apply.style.opacity = apply.disabled ? "0.55" : "1";
     };
     const close = () => {

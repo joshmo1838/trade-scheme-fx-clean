@@ -56,7 +56,7 @@ begin
     v_bot not in ('nexus-flow','volt-sprint','apex-signal','prism-range','straddle-shift','pulse-rhythm','quantum-edge-ai','sterling-edge','meridian-pivot','atlas-range','windsor-continuity','marlow-flow','monarch-echo') or
     v_category not in ('synthetic_index','cryptocurrency') or v_market !~ '^[A-Za-z0-9_]{2,30}$' or v_currency not in ('USD','AUD') or
     p_plan->>'contractFamily'<>'MULTIPLIER' or v_mult not between 1 and 1000 or
-    v_stake<=0 or v_stake>1000 or scale(v_stake)>2 or v_sl<v_stake or v_sl>1000 or scale(v_sl)>2 or v_tp<=0 or v_tp>1000 or scale(v_tp)>2 or
+    v_stake<=0 or v_stake>1000 or scale(v_stake)>2 or v_sl<v_stake or v_sl>100000 or scale(v_sl)>2 or v_tp<=0 or v_tp>1000 or scale(v_tp)>2 or
     (p_plan->>'perTradeStopLoss')::numeric<=0 or (p_plan->>'perTradeStopLoss')::numeric>1000 or scale((p_plan->>'perTradeStopLoss')::numeric)>2 or
     (p_plan->>'perTradeTakeProfit')::numeric<=0 or (p_plan->>'perTradeTakeProfit')::numeric>1000 or scale((p_plan->>'perTradeTakeProfit')::numeric)>2 then
    return jsonb_build_object('ok',false,'code','INVALID_BLOCKLY_DEMO_PLAN');

@@ -25,7 +25,7 @@ begin
     or p_market_symbol is null or p_market_symbol !~ '^[A-Za-z0-9_]{2,30}$'
     or p_currency is distinct from 'USD'
     or p_stake is null or p_stake<=0 or p_stake>1000 or scale(p_stake)>2
-    or p_stop_loss is null or p_stop_loss<p_stake or p_stop_loss>1000 or scale(p_stop_loss)>2
+    or p_stop_loss is null or p_stop_loss<p_stake or p_stop_loss>100000 or scale(p_stop_loss)>2
     or p_take_profit is null or p_take_profit<=0 or p_take_profit>1000 or scale(p_take_profit)>2
     or p_martingale_multiplier is null or p_martingale_multiplier<1 or p_martingale_multiplier>10 or scale(p_martingale_multiplier)>2 then
    return jsonb_build_object('ok',false,'code','INVALID_STRATEGY_DEMO_SETTINGS');
