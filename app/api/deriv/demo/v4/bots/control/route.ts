@@ -231,9 +231,9 @@ export async function POST(request:NextRequest){
       typeof settings.marketSymbol!=='string'||!/^[A-Za-z0-9_]{2,30}$/.test(settings.marketSymbol)||
       settings.currency!=='USD'||settings.tradeTypeCategory!==expected.category||settings.tradeType!==expected.type||String(settings.contractType).toLowerCase()!=='both')
      return rejectControl('BLOCKLY_CONTRACT_DOES_NOT_MATCH_STRATEGY',400);
-   const recovery= settings.martingaleMultiplier===undefined?undefined:Number(settings.martingaleMultiplier);
-   if(recovery!==undefined&&(!Number.isFinite(recovery)||recovery<1||recovery>10||Math.round(recovery*100)!==recovery*100))return rejectControl('INVALID_MARTINGALE_MULTIPLIER',400);
-   strategySettings={marketCategory:settings.marketCategory,marketSymbol:settings.marketSymbol,currency:'USD',tradeTypeCategory:expected.category,tradeType:expected.type,contractType:'both',...(recovery!==undefined?{martingaleMultiplier:recovery}:{})};
+   const requestedRecovery=settings.martingaleMultiplier===undefined?1:Number(settings.martingaleMultiplier);
+   if(!Number.isFinite(requestedRecovery)||requestedRecovery<1||requestedRecovery>10||Math.round(requestedRecovery*100)!==requestedRecovery*100)return rejectControl('INVALID_MARTINGALE_MULTIPLIER',400);
+   strategySettings={marketCategory:settings.marketCategory,marketSymbol:settings.marketSymbol,currency:'USD',tradeTypeCategory:expected.category,tradeType:expected.type,contractType:'both',martingaleMultiplier:1};
   }else if(body.tradePlan!==undefined){
    if(!body.tradePlan||typeof body.tradePlan!=='object')return rejectControl('BLOCKLY_PLAN_AND_DEMO_CONSENT_REQUIRED',400);
    const normalized:{ok:boolean;code?:string;plan?:BlocklyPlan}=normalizeBlocklyExecutionPlan(body.tradePlan);
