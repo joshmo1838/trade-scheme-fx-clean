@@ -415,13 +415,19 @@ async function reconcilePendingOrders() {
 }
 async function resolveShadowCandidateOutcomes(ticks, market) {
   if (shadowResolverBusy || !Array.isArray(ticks) || ticks.length < 2) return;
+  const firstEpoch = Number(ticks[0]?.epoch);
+  const lastEpoch = Number(ticks[ticks.length - 1]?.epoch);
+  if (!Number.isSafeInteger(firstEpoch) || !Number.isSafeInteger(lastEpoch) || firstEpoch >= lastEpoch) return;
   shadowResolverBusy = true;
   try {
     const { data: candidates, error } = await db.from('quantum_demo_candidate_events')
       .select('id,tick_epoch,requested_contract,ask_price,payout,skip_reason')
       .eq('user_id', USER).eq('bot_id', 'nexus-flow').eq('market_symbol', market)
       .eq('decision', 'SKIPPED').is('order_id', null).is('settlement', null)
-      .ilike('skip_reason', '%shadow mode%').order('tick_epoch', { ascending: true }).limit(100);
+      .ilike('skip_reason', '%shadow mode%')
+      .gte('tick_epoch', firstEpoch - 1).lte('tick_epoch', lastEpoch - 1)
+      .not('ask_price', 'is', null).not('payout', 'is', null)
+      .order('tick_epoch', { ascending: true }).limit(HISTORY_SIZE);
     if (error || !Array.isArray(candidates) || !candidates.length) return;
     for (const candidate of candidates) {
       const contract = candidate.requested_contract || {};
